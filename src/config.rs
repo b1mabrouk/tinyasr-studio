@@ -55,6 +55,25 @@ pub fn models_dir() -> PathBuf {
     p
 }
 
+/// Always returns a user-writable directory for WebView2 user data (avoids crashes in Program Files).
+pub fn webview_data_dir() -> PathBuf {
+    let base = dirs::data_local_dir()
+        .or_else(dirs::home_dir)
+        .unwrap_or_else(std::env::temp_dir);
+    let p = base.join(APP_FOLDER_NAME).join("WebView2");
+    let _ = fs::create_dir_all(&p);
+    p
+}
+
+pub fn startup_log_path() -> PathBuf {
+    let base = dirs::data_local_dir()
+        .or_else(dirs::home_dir)
+        .unwrap_or_else(std::env::temp_dir);
+    let dir = base.join(APP_FOLDER_NAME);
+    let _ = fs::create_dir_all(&dir);
+    dir.join("startup-error.log")
+}
+
 pub fn config_path() -> PathBuf {
     if let Some(base) = portable_base_dir() {
         return base.join("config.json");

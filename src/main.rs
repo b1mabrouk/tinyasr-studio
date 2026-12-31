@@ -5,7 +5,7 @@ mod media;
 mod models;
 mod transcribe;
 
-use config::{load_config, models_dir, save_config, AppConfig};
+use config::{load_config, models_dir, save_config, startup_log_path, webview_data_dir, AppConfig};
 use media::{find_executable, open_in_file_manager, open_with_default_app, sanitize_filename};
 use models::{language_catalog_status, total_cached_bytes, LangStatus};
 use serde::{Deserialize, Serialize};
@@ -23,7 +23,7 @@ use transcribe::{
     format_srt, format_txt, format_vtt, run_transcription, write_utf8_bom, Cue, TranscribeOutput,
     TranscribeParams, TranscribeStats, WorkerEvent,
 };
-use wry::{DragDropEvent, WebViewBuilder};
+use wry::{DragDropEvent, WebContext, WebViewBuilder};
 
 const ICON_RGBA: &[u8] = include_bytes!("../assets/icon_64.rgba");
 
@@ -288,7 +288,9 @@ fn main() {
     let output_ipc = last_output.clone();
     let proxy_dd = proxy.clone();
 
-    let webview = WebViewBuilder::new()
+    let mut web_context = WebContext::new(Some(webview_data_dir()));
+
+    let webview_res = WebViewBuilder::new_with_web_context(&mut web_context)
         .with_html(include_str!("ui.html"))
         .with_ipc_handler(move |req| {
             let Ok(cmd) = serde_json::from_str::<IpcCmd>(req.body()) else {
@@ -555,10 +557,28 @@ fn main() {
             }
             false
         })
-        .build(&window)
-        .expect("Failed to build WebView");
+        .build(&window);
+
+    let webview = match webview_res {
+        Ok(wv) => wv,
+        Err(e) => {
+            let msg = format!(
+                "Failed to initialize WebView2/WebKit:\n{e}\n\n\
+                 On Windows, ensure Microsoft Edge WebView2 Runtime is installed:\n\
+                 https://developer.microsoft.com/microsoft-edge/webview2/"
+            );
+            let _ = fs::write(startup_log_path(), &msg);
+            let _ = rfd::MessageDialog::new()
+                .set_level(rfd::MessageLevel::Error)
+                .set_title("TinyASR Studio — Startup Error")
+                .set_description(&msg)
+                .show();
+            std::process::exit(1);
+        }
+    };
 
     event_loop.run(move |event, _, control_flow| {
+        let _ = &web_context;
         *control_flow = ControlFlow::Wait;
         match event {
             Event::NewEvents(StartCause::Init) => {}
