@@ -46,6 +46,22 @@ jobs:
       - name: Build release binary
         run: cargo build --release --target ${{ matrix.target }}
 
+      - name: Build Windows Installer (Inno Setup)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe",
+            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          $ver = "${{ github.ref_name }}".TrimStart('v')
+          & $iscc "/DMyAppVersion=$ver" "/DMyBinaryPath=..\${{ matrix.bin }}" "installer\tinyasr-studio.iss"
+
       - name: Package Windows archive
         if: runner.os == 'Windows'
         shell: pwsh
@@ -60,4 +76,6 @@ jobs:
       - name: Upload release asset
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ matrix.artifact }}
+          files: |
+            ${{ matrix.artifact }}
+            ${{ runner.os == 'Windows' && 'dist/TinyASR-Studio-Setup-x64.exe' || '' }}
