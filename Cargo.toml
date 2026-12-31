@@ -1,0 +1,28 @@
+[package]
+name = "tinyasr-studio"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Cross-platform desktop GUI and CLI for ultra-fast offline speech-to-text powered by tinyasr (CPU-only, ~30 MB models, 75 languages, bilingual EN/AR interface)."
+keywords = ["speech-to-text", "asr", "subtitles", "srt", "tinyasr"]
+categories = ["multimedia::audio", "multimedia::video", "command-line-utilities"]
+
+[dependencies]
+tinyasr = { path = "vendor/tinyasr" }
+tao = "0.38"
+wry = "0.58"
+rfd = "0.18"
+dirs = "7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+flate2 = "1"
+ureq = "2"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

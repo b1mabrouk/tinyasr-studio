@@ -1,0 +1,34 @@
+# Rust build artifacts
+/target
+Cargo.lock
+
+# Downloaded models (never commit large binary weights)
+/models
+*.tzf
+*.tzf.gz
+*.onnx
+*.onnx.gz
+*.bin
+*.bin.gz
+*.tpar
+*.tpar.gz
+
+# Media & generated outputs
+*.mp4
+*.mkv
+*.webm
+*.mov
+*.mp3
+*.wav
+*.m4a
+*.f32
+*.srt
+*.vtt
+*.selftest.*
+config.json
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
