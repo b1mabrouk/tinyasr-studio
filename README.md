@@ -66,8 +66,12 @@ Measured on a standard 4-thread CPU (no GPU, `Beam 4`):
 
 ## Installation
 
-### Option 1: Prebuilt Binaries
-Download the latest release for your platform from the **Releases** page, extract, and launch `tinyasr-studio`.
+### Option 1: Prebuilt Binaries (Recommended)
+Download the latest release for your platform from the [**Releases**](https://github.com/b1mabrouk/tinyasr-studio/releases) page:
+- **Windows Installer**: `TinyASR-Studio-Setup-x64.exe` (Start Menu & Desktop shortcuts, clean uninstaller, works with or without admin rights).
+- **Windows Portable**: `tinyasr-studio-windows-x64.zip` (extract and run).
+- **macOS (Apple Silicon)**: `tinyasr-studio-macos-arm64.tar.gz`
+- **Linux (x64)**: `tinyasr-studio-linux-x64.tar.gz`
 
 ### Option 2: Build from Source
 

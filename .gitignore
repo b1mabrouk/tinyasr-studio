@@ -1,5 +1,7 @@
-# Rust build artifacts
+# Rust build artifacts & installers
 /target
+/dist
+*.exe
 Cargo.lock
 
 # Downloaded models (never commit large binary weights)
