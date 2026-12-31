@@ -1,0 +1,85 @@
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::PathBuf;
+
+const APP_FOLDER_NAME: &str = "TinyASR-Studio";
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppConfig {
+    pub ui_lang: String,
+    pub asr_lang: String,
+    pub beam: usize,
+    pub threads: usize,
+    pub smart_merge: bool,
+    pub hotwords: String,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        let default_threads = std::thread::available_parallelism()
+            .map(|n| n.get().min(8))
+            .unwrap_or(4);
+        Self {
+            ui_lang: "en".to_string(),
+            asr_lang: "auto".to_string(),
+            beam: 4,
+            threads: default_threads,
+            smart_merge: true,
+            hotwords: String::new(),
+        }
+    }
+}
+
+fn portable_base_dir() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?.to_path_buf();
+    if dir.join("portable.txt").is_file() || dir.join("models").is_dir() {
+        Some(dir)
+    } else {
+        None
+    }
+}
+
+pub fn models_dir() -> PathBuf {
+    if let Some(base) = portable_base_dir() {
+        let p = base.join("models");
+        let _ = fs::create_dir_all(&p);
+        return p;
+    }
+    let base = dirs::data_local_dir()
+        .or_else(dirs::home_dir)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let p = base.join(APP_FOLDER_NAME).join("models");
+    let _ = fs::create_dir_all(&p);
+    p
+}
+
+pub fn config_path() -> PathBuf {
+    if let Some(base) = portable_base_dir() {
+        return base.join("config.json");
+    }
+    let base = dirs::config_dir()
+        .or_else(dirs::data_local_dir)
+        .or_else(dirs::home_dir)
+        .unwrap_or_else(|| PathBuf::from("."));
+    base.join(APP_FOLDER_NAME).join("config.json")
+}
+
+pub fn load_config() -> AppConfig {
+    let path = config_path();
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return AppConfig::default();
+    };
+    serde_json::from_str::<AppConfig>(&raw).unwrap_or_default()
+}
+
+pub fn save_config(cfg: &AppConfig) -> Result<(), String> {
+    let path = config_path();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Failed to create config dir: {e}"))?;
+    }
+    let json =
+        serde_json::to_string_pretty(cfg).map_err(|e| format!("Failed to serialize config: {e}"))?;
+    fs::write(&path, json).map_err(|e| format!("Failed to write config: {e}"))
+}

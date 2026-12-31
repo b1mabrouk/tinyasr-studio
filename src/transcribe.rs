@@ -1,0 +1,575 @@
+use crate::media::{download_audio_from_url, extract_pcm_f32_16k};
+use crate::models::{detect_language, ensure_model_for_lang, ensure_vad};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct TranscribeParams {
+    pub mode: String, // "url" or "file"
+    pub input: String,
+    pub lang: String, // "auto", "en", "ar", "tr", ...
+    pub beam: usize,
+    pub threads: usize,
+    pub hotwords: String,
+    pub smart_merge: bool,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct WordItem {
+    pub word: String,
+    pub start: f32,
+    pub end: f32,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct Cue {
+    pub id: usize,
+    pub start: f32,
+    pub end: f32,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct TranscribeStats {
+    pub title: String,
+    pub source_path: Option<String>,
+    pub audio_duration_s: f64,
+    pub load_time_s: f64,
+    pub decode_time_s: f64,
+    pub realtime_factor: f64,
+    pub detected_lang: String,
+    pub detected_prob: Option<f32>,
+    pub cues_count: usize,
+    pub words_count: usize,
+    pub threads: usize,
+    pub beam: usize,
+    pub smart_merge: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct TranscribeOutput {
+    pub stats: TranscribeStats,
+    pub cues: Vec<Cue>,
+    pub words: Vec<WordItem>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "type")]
+pub enum WorkerEvent {
+    #[serde(rename = "progress")]
+    Progress {
+        stage: String,
+        message: String,
+        percent: f32,
+    },
+    #[serde(rename = "cues")]
+    Cues {
+        new_cues: Vec<Cue>,
+        words_count: usize,
+        cues_count: usize,
+        elapsed_s: f64,
+        audio_pos_s: f64,
+        audio_duration_s: f64,
+    },
+    #[serde(rename = "lang_detected")]
+    LangDetected { lang: String, prob: f32 },
+}
+
+fn ends_sentence(word: &str) -> bool {
+    let trimmed = word.trim_end_matches(['"', '\'', ')', ']', '»', '”']);
+    trimmed.ends_with(['.', '?', '!', '…', '؟', '。', '？', '！'])
+}
+
+fn merge_piece_words(piece: Vec<tinyasr::Word>) -> Vec<WordItem> {
+    let mut words: Vec<WordItem> = Vec::new();
+    for w in piece {
+        let t = w.text.as_str();
+        if t.trim().is_empty() {
+            continue;
+        }
+        if w.join {
+            if let Some(prev) = words.last_mut() {
+                prev.word.push_str(t);
+                prev.end = prev.end.max(w.end);
+                continue;
+            }
+        }
+        words.push(WordItem {
+            word: t.trim().to_string(),
+            start: w.start,
+            end: w.end,
+        });
+    }
+    words
+}
+
+pub fn segment_words_into_cues(words: &[WordItem], start_id: usize) -> Vec<Cue> {
+    const MAX_CHARS: usize = 48;
+    const MAX_WORDS: usize = 8;
+    const MAX_DUR: f32 = 4.0;
+    const PAUSE_THRESH: f32 = 0.28;
+
+    let mut cues: Vec<Cue> = Vec::new();
+    let mut cur: Vec<&WordItem> = Vec::new();
+    let mut next_id = start_id;
+
+    let flush = |cur: &mut Vec<&WordItem>, cues: &mut Vec<Cue>, next_id: &mut usize| {
+        if cur.is_empty() {
+            return;
+        }
+        let text = cur
+            .iter()
+            .map(|w| w.word.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        if !text.is_empty() {
+            let start = cur.first().unwrap().start;
+            let end = cur.last().unwrap().end.max(start + 0.3);
+            cues.push(Cue {
+                id: *next_id,
+                start,
+                end,
+                text,
+            });
+            *next_id += 1;
+        }
+        cur.clear();
+    };
+
+    for w in words {
+        if !cur.is_empty() {
+            let prev_end = cur.last().unwrap().end;
+            let gap = w.start - prev_end;
+            let cur_len: usize = cur.iter().map(|x| x.word.chars().count() + 1).sum();
+            let proj_len = cur_len + w.word.chars().count();
+            let proj_dur = w.end - cur.first().unwrap().start;
+
+            if gap >= PAUSE_THRESH
+                || proj_len > MAX_CHARS
+                || cur.len() >= MAX_WORDS
+                || proj_dur > MAX_DUR
+            {
+                flush(&mut cur, &mut cues, &mut next_id);
+            }
+        }
+        cur.push(w);
+        if ends_sentence(&w.word) {
+            flush(&mut cur, &mut cues, &mut next_id);
+        }
+    }
+    flush(&mut cur, &mut cues, &mut next_id);
+    cues
+}
+
+/// Conservatively merges adjacent ultra-short fragments and removes timestamp overlaps.
+pub fn merge_short_cues(mut cues: Vec<Cue>) -> Vec<Cue> {
+    if cues.is_empty() {
+        return cues;
+    }
+
+    // Clamp any minor overlaps first
+    for i in 1..cues.len() {
+        if cues[i].start < cues[i - 1].end {
+            let new_prev_end = (cues[i].start - 0.01).max(cues[i - 1].start + 0.1);
+            cues[i - 1].end = new_prev_end;
+            if cues[i].start < cues[i - 1].end {
+                cues[i].start = cues[i - 1].end + 0.01;
+                if cues[i].end <= cues[i].start {
+                    cues[i].end = cues[i].start + 0.2;
+                }
+            }
+        }
+    }
+
+    let can_merge = |a: &Cue, b: &Cue| -> bool {
+        if a.text.starts_with('-') || b.text.starts_with('-') {
+            return false;
+        }
+        if ends_sentence(&a.text) {
+            return false;
+        }
+        let gap = b.start - a.end;
+        if !(0.0..=0.35).contains(&gap) {
+            return false;
+        }
+        let dur_a = a.end - a.start;
+        let words_a = a.text.split_whitespace().count();
+        if !(dur_a <= 0.65 || words_a <= 2) {
+            return false;
+        }
+        let combined_chars = a.text.chars().count() + 1 + b.text.chars().count();
+        let combined_dur = b.end - a.start;
+        combined_chars <= 52 && combined_dur <= 4.2
+    };
+
+    for _ in 0..2 {
+        let mut merged: Vec<Cue> = Vec::with_capacity(cues.len());
+        let mut i = 0;
+        while i < cues.len() {
+            let mut cur = cues[i].clone();
+            if i + 1 < cues.len() && can_merge(&cur, &cues[i + 1]) {
+                cur.end = cues[i + 1].end;
+                cur.text.push(' ');
+                cur.text.push_str(&cues[i + 1].text);
+                i += 2;
+            } else {
+                i += 1;
+            }
+            merged.push(cur);
+        }
+        cues = merged;
+    }
+
+    for (idx, c) in cues.iter_mut().enumerate() {
+        c.id = idx + 1;
+    }
+    cues
+}
+
+pub fn format_ts_srt(sec: f32) -> String {
+    let ms = (sec.max(0.0) * 1000.0).round() as u64;
+    let h = ms / 3_600_000;
+    let m = (ms % 3_600_000) / 60_000;
+    let s = (ms % 60_000) / 1000;
+    let ms_rem = ms % 1000;
+    format!("{h:02}:{m:02}:{s:02},{ms_rem:03}")
+}
+
+pub fn format_ts_vtt(sec: f32) -> String {
+    let ms = (sec.max(0.0) * 1000.0).round() as u64;
+    let h = ms / 3_600_000;
+    let m = (ms % 3_600_000) / 60_000;
+    let s = (ms % 60_000) / 1000;
+    let ms_rem = ms % 1000;
+    format!("{h:02}:{m:02}:{s:02}.{ms_rem:03}")
+}
+
+pub fn format_srt(cues: &[Cue]) -> String {
+    let mut out = String::with_capacity(cues.len() * 64);
+    for (i, c) in cues.iter().enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        out.push_str(&format!(
+            "{}\n{} --> {}\n{}\n",
+            c.id,
+            format_ts_srt(c.start),
+            format_ts_srt(c.end),
+            c.text
+        ));
+    }
+    out
+}
+
+pub fn format_vtt(cues: &[Cue]) -> String {
+    let mut out = String::with_capacity(cues.len() * 64 + 16);
+    out.push_str("WEBVTT\n\n");
+    for (i, c) in cues.iter().enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        out.push_str(&format!(
+            "{} --> {}\n{}\n",
+            format_ts_vtt(c.start),
+            format_ts_vtt(c.end),
+            c.text
+        ));
+    }
+    out
+}
+
+pub fn format_txt(cues: &[Cue]) -> String {
+    cues.iter()
+        .map(|c| c.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+pub fn write_utf8_bom(path: &Path, content: &str) -> Result<(), String> {
+    let mut bytes = Vec::with_capacity(content.len() + 3);
+    bytes.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+    bytes.extend_from_slice(content.as_bytes());
+    fs::write(path, bytes).map_err(|e| format!("Failed to write {}: {e}", path.display()))
+}
+
+pub fn run_transcription(
+    params: &TranscribeParams,
+    models_dir: &Path,
+    cancel: &AtomicBool,
+    on_event: impl Fn(WorkerEvent),
+) -> Result<TranscribeOutput, String> {
+    let input = params.input.trim();
+    if input.is_empty() {
+        return Err("Please enter a video URL or select a local media file.".to_string());
+    }
+
+    let temp_dir = std::env::temp_dir().join("tinyasr_studio");
+
+    // 1. Obtain media file
+    let (media_path, title, source_path): (PathBuf, String, Option<String>) = if params.mode == "url"
+    {
+        let (dl, t) = download_audio_from_url(input, &temp_dir, cancel, &|pct, msg| {
+            on_event(WorkerEvent::Progress {
+                stage: "download".to_string(),
+                message: msg.to_string(),
+                percent: (pct * 0.25).clamp(1.0, 25.0),
+            });
+        })?;
+        (dl, t, None)
+    } else {
+        let p = PathBuf::from(input);
+        if !p.is_file() {
+            return Err(format!("File not found: {}", p.display()));
+        }
+        let stem = p
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("transcript")
+            .to_string();
+        (p.clone(), stem, Some(p.to_string_lossy().to_string()))
+    };
+
+    if cancel.load(Ordering::Relaxed) {
+        return Err("Cancelled.".to_string());
+    }
+
+    // 2. Extract 16 kHz mono f32 PCM
+    on_event(WorkerEvent::Progress {
+        stage: "extract".to_string(),
+        message: "Extracting 16 kHz mono PCM audio via ffmpeg...".to_string(),
+        percent: 28.0,
+    });
+    let (samples, audio_duration_s) = extract_pcm_f32_16k(&media_path, cancel)?;
+
+    if cancel.load(Ordering::Relaxed) {
+        return Err("Cancelled.".to_string());
+    }
+
+    // 3. Ensure VAD model
+    let vad_path = ensure_vad(models_dir, cancel, &|pct, msg| {
+        on_event(WorkerEvent::Progress {
+            stage: "model".to_string(),
+            message: msg.to_string(),
+            percent: 30.0 + pct * 0.05,
+        });
+    })?;
+
+    // 4. Resolve language (auto-detect via tinylid if requested)
+    let (resolved_lang, detected_prob) = if params.lang.trim().eq_ignore_ascii_case("auto") {
+        let (code, prob) = detect_language(models_dir, &vad_path, &samples, cancel, &|pct, msg| {
+            on_event(WorkerEvent::Progress {
+                stage: "lid".to_string(),
+                message: msg.to_string(),
+                percent: 35.0 + pct * 0.06,
+            });
+        })?;
+        on_event(WorkerEvent::LangDetected {
+            lang: code.clone(),
+            prob,
+        });
+        (code, Some(prob))
+    } else {
+        (params.lang.trim().to_string(), None)
+    };
+
+    // 5. Ensure language model
+    let (asr_path, final_lang) =
+        ensure_model_for_lang(models_dir, &resolved_lang, cancel, &|pct, msg| {
+            on_event(WorkerEvent::Progress {
+                stage: "model".to_string(),
+                message: msg.to_string(),
+                percent: 42.0 + pct * 0.08,
+            });
+        })?;
+
+    if cancel.load(Ordering::Relaxed) {
+        return Err("Cancelled.".to_string());
+    }
+
+    // 6. Load models
+    on_event(WorkerEvent::Progress {
+        stage: "load".to_string(),
+        message: format!("Loading model ({final_lang})..."),
+        percent: 51.0,
+    });
+    let threads = params.threads.max(1);
+    let beam = if params.beam == 1 {
+        1
+    } else {
+        tinyasr::DEFAULT_BEAM
+    };
+
+    let t_load = Instant::now();
+    let mut models = tinyasr::Models::load_file(&asr_path, &vad_path)
+        .map_err(|e| format!("Failed to load models: {e}"))?;
+    models.set_threads(threads);
+    let load_time_s = t_load.elapsed().as_secs_f64();
+
+    let mut tr = tinyasr::Transcription::new(&models, &final_lang, beam)
+        .map_err(|e| format!("Failed to start transcription: {e}"))?;
+
+    let phrases: Vec<&str> = params
+        .hotwords
+        .split([',', '،', '\n'])
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if !phrases.is_empty() {
+        tr.set_context_phrases(&phrases, tinyasr::DEFAULT_CONTEXT_SCORE);
+    }
+
+    // 7. Stream transcription in 8-second chunks
+    on_event(WorkerEvent::Progress {
+        stage: "transcribe".to_string(),
+        message: format!("Transcribing ({final_lang} • {threads} threads • Beam {beam})..."),
+        percent: 53.0,
+    });
+
+    let t_decode = Instant::now();
+    let chunk_size = tinyasr::SAMPLE_RATE as usize * 8;
+    let total_samples = samples.len();
+    let mut processed = 0usize;
+    let mut all_words: Vec<WordItem> = Vec::new();
+    let mut all_cues: Vec<Cue> = Vec::new();
+
+    for chunk in samples.chunks(chunk_size) {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("Cancelled.".to_string());
+        }
+        tr.push(chunk);
+        processed += chunk.len();
+        let mut piece_cues: Vec<Cue> = Vec::new();
+        while let Some(piece) = tr.next() {
+            let words = merge_piece_words(piece);
+            if !words.is_empty() {
+                let cues = segment_words_into_cues(&words, all_cues.len() + piece_cues.len() + 1);
+                all_words.extend(words);
+                piece_cues.extend(cues);
+            }
+        }
+        if !piece_cues.is_empty() {
+            all_cues.extend(piece_cues.iter().cloned());
+            on_event(WorkerEvent::Cues {
+                new_cues: piece_cues,
+                words_count: all_words.len(),
+                cues_count: all_cues.len(),
+                elapsed_s: t_decode.elapsed().as_secs_f64(),
+                audio_pos_s: processed as f64 / tinyasr::SAMPLE_RATE as f64,
+                audio_duration_s,
+            });
+        }
+        let frac = processed as f32 / total_samples.max(1) as f32;
+        let elapsed = t_decode.elapsed().as_secs_f64();
+        let audio_done = processed as f64 / tinyasr::SAMPLE_RATE as f64;
+        let rtf = if elapsed > 0.05 {
+            audio_done / elapsed
+        } else {
+            0.0
+        };
+        on_event(WorkerEvent::Progress {
+            stage: "transcribe".to_string(),
+            message: format!(
+                "Transcribing... {:.0}% ({audio_done:.0}s / {audio_duration_s:.0}s) • {rtf:.1}×",
+                frac * 100.0
+            ),
+            percent: 53.0 + frac * 44.0,
+        });
+    }
+
+    tr.finish();
+    let mut tail_cues: Vec<Cue> = Vec::new();
+    while let Some(piece) = tr.next() {
+        let words = merge_piece_words(piece);
+        if !words.is_empty() {
+            let cues = segment_words_into_cues(&words, all_cues.len() + tail_cues.len() + 1);
+            all_words.extend(words);
+            tail_cues.extend(cues);
+        }
+    }
+    if !tail_cues.is_empty() {
+        all_cues.extend(tail_cues.iter().cloned());
+        on_event(WorkerEvent::Cues {
+            new_cues: tail_cues,
+            words_count: all_words.len(),
+            cues_count: all_cues.len(),
+            elapsed_s: t_decode.elapsed().as_secs_f64(),
+            audio_pos_s: audio_duration_s,
+            audio_duration_s,
+        });
+    }
+
+    let decode_time_s = t_decode.elapsed().as_secs_f64();
+    let realtime_factor = if decode_time_s > 0.0 {
+        audio_duration_s / decode_time_s
+    } else {
+        0.0
+    };
+
+    if params.smart_merge {
+        all_cues = merge_short_cues(all_cues);
+    }
+
+    if params.mode == "url" {
+        let _ = fs::remove_file(&media_path);
+    }
+
+    let stats = TranscribeStats {
+        title,
+        source_path,
+        audio_duration_s,
+        load_time_s,
+        decode_time_s,
+        realtime_factor,
+        detected_lang: final_lang,
+        detected_prob,
+        cues_count: all_cues.len(),
+        words_count: all_words.len(),
+        threads,
+        beam,
+        smart_merge: params.smart_merge,
+    };
+
+    Ok(TranscribeOutput {
+        stats,
+        cues: all_cues,
+        words: all_words,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_format_timestamps() {
+        assert_eq!(format_ts_srt(3661.234), "01:01:01,234");
+        assert_eq!(format_ts_vtt(3661.234), "01:01:01.234");
+        assert_eq!(format_ts_srt(-1.0), "00:00:00,000");
+    }
+
+    #[test]
+    fn test_merge_short_cues_and_overlap() {
+        let raw = vec![
+            Cue { id: 1, start: 1.0, end: 1.3, text: "He".to_string() },
+            Cue { id: 2, start: 1.32, end: 1.62, text: "must".to_string() },
+            Cue { id: 3, start: 1.65, end: 2.8, text: "know the truth.".to_string() },
+            Cue { id: 4, start: 3.0, end: 3.5, text: "Wait.".to_string() },
+            Cue { id: 5, start: 3.4, end: 4.5, text: "Stop right there!".to_string() },
+        ];
+        let merged = merge_short_cues(raw);
+        assert_eq!(merged.len(), 3);
+        assert_eq!(merged[0].text, "He must know the truth.");
+        assert_eq!(merged[1].text, "Wait.");
+        assert!(merged[1].end <= merged[2].start);
+    }
+
+    #[test]
+    fn test_vtt_header() {
+        let vtt = format_vtt(&[Cue { id: 1, start: 0.5, end: 1.5, text: "Hello".to_string() }]);
+        assert!(vtt.starts_with("WEBVTT\n\n"));
+        assert!(vtt.contains("00:00:00.500 --> 00:00:01.500\nHello"));
+    }
+}
