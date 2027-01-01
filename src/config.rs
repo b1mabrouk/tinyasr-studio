@@ -16,6 +16,12 @@ pub struct AppConfig {
     pub translate_lang: String,
     pub auto_translate: bool,
     pub download_video: bool,
+    pub translate_engine: String,
+    pub ai_provider: String,
+    pub ai_base_url: String,
+    pub ai_model: String,
+    pub ai_api_key: String,
+    pub ai_context: String,
 }
 
 impl Default for AppConfig {
@@ -33,6 +39,12 @@ impl Default for AppConfig {
             translate_lang: "ar".to_string(),
             auto_translate: false,
             download_video: true,
+            translate_engine: "google".to_string(),
+            ai_provider: "gemini".to_string(),
+            ai_base_url: "https://generativelanguage.googleapis.com/v1beta/openai".to_string(),
+            ai_model: "gemini-2.5-flash".to_string(),
+            ai_api_key: String::new(),
+            ai_context: String::new(),
         }
     }
 }

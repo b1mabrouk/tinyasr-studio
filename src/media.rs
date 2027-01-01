@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+use std::ffi::OsString;
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -7,10 +9,84 @@ use std::sync::mpsc;
 use std::thread;
 
 #[cfg(target_os = "windows")]
+use std::os::windows::fs::MetadataExt;
+#[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+#[cfg(target_os = "windows")]
+fn strip_verbatim_prefix(p: &Path) -> PathBuf {
+    let s = p.to_string_lossy();
+    if let Some(rest) = s.strip_prefix(r"\\?\") {
+        if !rest.to_ascii_uppercase().starts_with(r"UNC\") {
+            return PathBuf::from(rest);
+        }
+    }
+    p.to_path_buf()
+}
+
+/// Builds a sanitized PATH for child processes on Windows that excludes unreadable,
+/// nonexistent, or unresolvable reparse-point/junction directories (preventing
+/// Python/yt-dlp `[WinError 448]` untrusted mount point failures under RedirectionGuard).
+fn sanitized_child_path(priority_exes: &[&Path]) -> Option<OsString> {
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = priority_exes;
+        None
+    }
+    #[cfg(target_os = "windows")]
+    {
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+
+        let mut dirs_out: Vec<PathBuf> = Vec::new();
+        let mut seen: HashSet<String> = HashSet::new();
+
+        let push_safe = |dir: &Path, dirs_out: &mut Vec<PathBuf>, seen: &mut HashSet<String>| {
+            let clean = strip_verbatim_prefix(dir);
+            if clean.as_os_str().is_empty() || fs::read_dir(&clean).is_err() {
+                return;
+            }
+            let chosen = if let Ok(canon) = fs::canonicalize(&clean) {
+                let real = strip_verbatim_prefix(&canon);
+                if fs::read_dir(&real).is_err() {
+                    return;
+                }
+                real
+            } else {
+                let Ok(meta) = fs::symlink_metadata(&clean) else {
+                    return;
+                };
+                if (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+                    return;
+                }
+                clean
+            };
+            let key = chosen.to_string_lossy().to_ascii_lowercase();
+            if seen.insert(key) {
+                dirs_out.push(chosen);
+            }
+        };
+
+        for exe in priority_exes {
+            if let Some(parent) = exe.parent() {
+                push_safe(parent, &mut dirs_out, &mut seen);
+            }
+        }
+        if let Some(paths) = std::env::var_os("PATH") {
+            for dir in std::env::split_paths(&paths) {
+                push_safe(&dir, &mut dirs_out, &mut seen);
+            }
+        }
+
+        if dirs_out.is_empty() {
+            None
+        } else {
+            std::env::join_paths(dirs_out).ok()
+        }
+    }
+}
 
 pub fn configure_hidden(cmd: &mut Command) {
     #[cfg(target_os = "windows")]
@@ -162,7 +238,8 @@ pub fn download_media_from_url(
 ) -> Result<(PathBuf, String), String> {
     let ytdlp = find_executable("yt-dlp")
         .ok_or_else(|| "yt-dlp not found. Install it to transcribe from URLs.".to_string())?;
-    let has_node = find_executable("node").is_some();
+    let node_exe = find_executable("node");
+    let ffmpeg_exe = find_executable("ffmpeg");
 
     fs::create_dir_all(temp_dir).map_err(|e| format!("Failed to create temp dir: {e}"))?;
     if let Ok(entries) = fs::read_dir(temp_dir) {
@@ -180,8 +257,25 @@ pub fn download_media_from_url(
     let out_tmpl = temp_dir.join("downloaded.%(ext)s");
     let mut cmd = Command::new(&ytdlp);
     configure_hidden(&mut cmd);
-    if has_node {
-        cmd.args(["--js-runtimes", "node"]);
+
+    let mut priority_exes: Vec<&Path> = vec![ytdlp.as_path()];
+    if let Some(ref ff) = ffmpeg_exe {
+        priority_exes.push(ff.as_path());
+    }
+    if let Some(ref node) = node_exe {
+        priority_exes.push(node.as_path());
+    }
+    if let Some(safe_path) = sanitized_child_path(&priority_exes) {
+        cmd.env("PATH", safe_path);
+    }
+
+    if let Some(ref ff) = ffmpeg_exe {
+        if let Some(ff_dir) = ff.parent() {
+            cmd.arg("--ffmpeg-location").arg(ff_dir);
+        }
+    }
+    if let Some(ref node) = node_exe {
+        cmd.args(["--js-runtimes", &format!("node:{}", node.display())]);
     }
     cmd.arg("--no-playlist");
     if keep_video {
@@ -233,6 +327,7 @@ pub fn download_media_from_url(
     }
     drop(tx);
 
+    let media_kind = if keep_video { "video" } else { "audio" };
     let mut title = String::from("video");
     let mut last_err_line = String::new();
 
@@ -248,12 +343,12 @@ pub fn download_media_from_url(
                     let t_clean = t.trim();
                     if !t_clean.is_empty() {
                         title = t_clean.to_string();
-                        on_progress(10.0, &format!("Downloading audio: {title}"));
+                        on_progress(10.0, &format!("Downloading {media_kind}: {title}"));
                     }
                 } else if let Some(pct) = parse_percent(&line) {
                     on_progress(
                         10.0 + pct * 0.85,
-                        &format!("Downloading audio ({pct:.0}%): {title}"),
+                        &format!("Downloading {media_kind} ({pct:.0}%): {title}"),
                     );
                 } else if line.to_ascii_lowercase().contains("error:") {
                     last_err_line = line;
@@ -315,6 +410,9 @@ pub fn extract_pcm_f32_16k(
 
     let mut cmd = Command::new(&ffmpeg);
     configure_hidden(&mut cmd);
+    if let Some(safe_path) = sanitized_child_path(&[ffmpeg.as_path()]) {
+        cmd.env("PATH", safe_path);
+    }
     cmd.args(["-y", "-v", "error", "-i"])
         .arg(input_path)
         .args(["-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1"])
@@ -458,5 +556,74 @@ pub fn open_with_default_app(path: &Path) -> Result<(), String> {
             .spawn()
             .map_err(|e| format!("Failed to open file: {e}"))?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_sanitized_child_path_filters_nonexistent_and_keeps_valid() {
+        let temp_dir = std::env::temp_dir();
+        let fake_exe = temp_dir.join("tinyasr_fake_tool.exe");
+        let res = sanitized_child_path(&[fake_exe.as_path()]);
+
+        #[cfg(target_os = "windows")]
+        {
+            const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+            let joined = res.expect("expected sanitized PATH on Windows");
+            let entries: Vec<PathBuf> = std::env::split_paths(&joined).collect();
+            assert!(!entries.is_empty(), "sanitized PATH should not be empty");
+
+            let expected_parent = strip_verbatim_prefix(
+                &fs::canonicalize(&temp_dir).unwrap_or_else(|_| temp_dir.clone()),
+            )
+            .to_string_lossy()
+            .to_ascii_lowercase();
+            assert!(
+                entries
+                    .iter()
+                    .any(|p| p.to_string_lossy().to_ascii_lowercase() == expected_parent),
+                "expected temp dir parent in sanitized PATH"
+            );
+
+            for p in &entries {
+                let s = p.to_string_lossy();
+                assert!(
+                    !s.starts_with(r"\\?\") || s.to_ascii_uppercase().starts_with(r"\\?\UNC\"),
+                    "verbatim prefix should be stripped: {s}"
+                );
+                assert!(
+                    fs::read_dir(p).is_ok(),
+                    "sanitized entry must be readable: {s}"
+                );
+                if let Ok(meta) = fs::symlink_metadata(p) {
+                    assert_eq!(
+                        meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT,
+                        0,
+                        "reparse point should be resolved or dropped: {s}"
+                    );
+                }
+            }
+
+            let missing_exe = temp_dir
+                .join("definitely_does_not_exist_tinyasr_dir_12345")
+                .join("missing.exe");
+            let res_missing = sanitized_child_path(&[missing_exe.as_path()])
+                .expect("expected sanitized PATH");
+            let missing_entries: Vec<PathBuf> = std::env::split_paths(&res_missing).collect();
+            assert!(
+                !missing_entries
+                    .iter()
+                    .any(|p| p.to_string_lossy().contains("definitely_does_not_exist_tinyasr_dir_12345")),
+                "nonexistent directory must be filtered out"
+            );
+        }
+
+        #[cfg(not(target_os = "windows"))]
+        {
+            assert!(res.is_none());
+        }
     }
 }

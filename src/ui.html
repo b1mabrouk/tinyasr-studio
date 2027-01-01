@@ -145,10 +145,24 @@
     border-top: 1px solid rgba(42,57,82,0.7); flex-wrap: wrap;
   }
   .translate-bar .lbl { font-size: 12px; font-weight: 600; color: #c4b5fd; white-space: nowrap; }
-  .translate-bar select { min-width: 150px; }
+  .translate-bar select { min-width: 140px; }
   .tr-status { font-size: 11.5px; color: var(--muted); flex: 1; min-width: 160px; }
   .tr-status.ok { color: #86efac; }
   .tr-status.err { color: #fca5a5; }
+  .ai-panel {
+    margin-top: 8px; padding: 9px 10px; border-radius: 9px;
+    background: rgba(15,23,42,0.72); border: 1px solid rgba(139,92,246,0.35);
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+  }
+  .ai-panel .field.span-2 { grid-column: span 2; }
+  .ai-panel .field.span-4 { grid-column: span 4; }
+  .ai-panel .key-wrap { display: flex; gap: 5px; }
+  .ai-panel .key-wrap input { flex: 1; min-width: 0; }
+  .ai-panel .btn-icon { padding: 5px 8px; font-size: 11.5px; }
+  @media (max-width: 980px) {
+    .ai-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ai-panel .field.span-4 { grid-column: span 2; }
+  }
 
   .btn {
     border: 1px solid var(--border); background: var(--card-2); color: var(--text);
@@ -384,7 +398,7 @@
         <svg viewBox="0 0 24 24"><rect x="3" y="9" width="2.4" height="6" rx="1.2"/><rect x="7.5" y="6" width="2.4" height="12" rx="1.2"/><rect x="12" y="3" width="2.4" height="18" rx="1.2"/><rect x="16.5" y="7" width="2.4" height="10" rx="1.2"/><rect x="20.5" y="9.5" width="2" height="5" rx="1"/></svg>
       </div>
       <div>
-        <h1>TinyASR Studio <span style="font-size:11px;font-weight:500;color:var(--accent)">v0.2.0</span></h1>
+        <h1>TinyASR Studio <span style="font-size:11px;font-weight:500;color:var(--accent)">v0.3.0</span></h1>
         <p id="subTitle">Offline speech-to-text + translation • Video Player • CPU-only</p>
       </div>
     </div>
@@ -464,14 +478,54 @@
     </div>
 
     <div class="translate-bar">
-      <span class="lbl" id="lblTranslate">Offline Translation (fxtranslate):</span>
+      <span class="lbl" id="lblTranslate">Translation:</span>
+      <select id="trEngineSelect" onchange="onTranslateEngineChange()">
+        <option value="google" selected>Google Translate (Direct • Free)</option>
+        <option value="ai">AI / LLM (Gemini / Ollama / LM Studio)</option>
+        <option value="offline">Offline (fxtranslate)</option>
+      </select>
       <select id="trLangSelect" onchange="persistConfig()"></select>
       <button class="btn btn-translate" id="btnTranslate" onclick="startTranslation()" disabled>Translate Now</button>
+      <button class="btn hidden" id="btnAiSettings" onclick="toggleAiPanel()">⚙ AI</button>
       <label class="chk-label">
         <input type="checkbox" id="chkAutoTr" onchange="persistConfig()" />
         <span id="lblAutoTr">Auto-translate after transcription</span>
       </label>
       <span class="tr-status" id="trStatus"></span>
+    </div>
+
+    <div id="aiSettingsPanel" class="ai-panel hidden">
+      <div class="field">
+        <label id="lblAiProvider">Provider</label>
+        <select id="aiProviderSelect" onchange="onAiProviderChange()">
+          <option value="gemini">Google Gemini</option>
+          <option value="openai">OpenAI</option>
+          <option value="deepseek">DeepSeek</option>
+          <option value="groq">Groq</option>
+          <option value="ollama">Ollama (Local Offline)</option>
+          <option value="lmstudio">LM Studio (Local Offline)</option>
+          <option value="custom">Custom (OpenAI-compatible)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label id="lblAiModel">Model</label>
+        <input type="text" id="aiModelInput" placeholder="gemini-2.5-flash" style="direction:ltr;text-align:left;" onchange="persistConfig()" />
+      </div>
+      <div class="field span-2">
+        <label id="lblAiKey">API Key</label>
+        <div class="key-wrap">
+          <input type="password" id="aiKeyInput" placeholder="Paste API key..." style="direction:ltr;text-align:left;" onchange="persistConfig()" />
+          <button type="button" class="btn btn-icon" id="btnToggleKey" onclick="toggleAiKeyVisibility()" title="Show/Hide">👁</button>
+        </div>
+      </div>
+      <div class="field span-2">
+        <label id="lblAiBaseUrl">Base URL</label>
+        <input type="text" id="aiBaseUrlInput" placeholder="https://..." style="direction:ltr;text-align:left;" onchange="persistConfig()" />
+      </div>
+      <div class="field span-2">
+        <label id="lblAiContext">Context / Glossary (optional)</label>
+        <input type="text" id="aiContextInput" placeholder="Character names, gender, tone (e.g. Ali = male, formal Arabic)..." onchange="persistConfig()" />
+      </div>
     </div>
   </section>
 
@@ -595,7 +649,19 @@ const I18N = {
     btnStart: "Transcribe",
     btnCancel: "Cancel",
     lblMerge: "Smart Subtitle Merge",
-    lblTranslate: "Offline Translation (fxtranslate):",
+    lblTranslate: "Translation:",
+    trEngGoogle: "Google Translate (Direct • Free)",
+    trEngAi: "AI / LLM (Gemini / Ollama / LM Studio)",
+    trEngOffline: "Offline (fxtranslate)",
+    btnAiSettings: "⚙ AI",
+    lblAiProvider: "Provider",
+    lblAiModel: "Model",
+    lblAiKey: "API Key",
+    lblAiBaseUrl: "Base URL",
+    lblAiContext: "Context / Glossary (optional)",
+    aiKeyPhCloud: "Paste API key...",
+    aiKeyPhLocal: "Not required for local Ollama / LM Studio",
+    aiCtxPh: "Character names, gender, tone (e.g. Ali = male, natural Arabic)...",
     btnTranslate: "Translate Now",
     lblAutoTr: "Auto-translate after transcription",
     ready: "Ready. Enter a URL or choose a file to start.",
@@ -642,7 +708,19 @@ const I18N = {
     btnStart: "بدء التفريغ",
     btnCancel: "إلغاء",
     lblMerge: "دمج الأسطر القصيرة ذكياً",
-    lblTranslate: "الترجمة الأوفلاين (fxtranslate):",
+    lblTranslate: "الترجمة:",
+    trEngGoogle: "Google Translate (مباشر • مجاني)",
+    trEngAi: "ذكاء اصطناعي AI (Gemini / Ollama / LM Studio)",
+    trEngOffline: "أوفلاين خفيف (fxtranslate)",
+    btnAiSettings: "⚙ إعدادات AI",
+    lblAiProvider: "المزوّد",
+    lblAiModel: "النموذج",
+    lblAiKey: "مفتاح API",
+    lblAiBaseUrl: "رابط الخادم (Base URL)",
+    lblAiContext: "سياق / قاموس أسماء (اختياري)",
+    aiKeyPhCloud: "ألصق مفتاح API هنا...",
+    aiKeyPhLocal: "غير مطلوب مع Ollama / LM Studio المحلي",
+    aiCtxPh: "أسماء الشخصيات، التذكير والتأنيث، نبرة الحوار...",
     btnTranslate: "ترجمة الآن",
     lblAutoTr: "ترجمة تلقائية بعد التفريغ",
     ready: "جاهز. أدخل رابطاً أو اختر ملفاً ثم اضغط «بدء التفريغ».",
@@ -690,6 +768,17 @@ let isFs = false;
 let subFontPx = 20;
 let activeCueId = -1;
 let hideControlsTimer = null;
+let aiPanelOpen = false;
+
+const AI_PRESETS = {
+  gemini:   { url: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash", local: false },
+  openai:   { url: "https://api.openai.com/v1", model: "gpt-4o-mini", local: false },
+  deepseek: { url: "https://api.deepseek.com/v1", model: "deepseek-chat", local: false },
+  groq:     { url: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile", local: false },
+  ollama:   { url: "http://127.0.0.1:11434/v1", model: "qwen2.5:7b", local: true },
+  lmstudio: { url: "http://127.0.0.1:1234/v1", model: "local-model", local: true },
+  custom:   { url: "", model: "", local: true },
+};
 
 const videoEl = document.getElementById("videoEl");
 const playerStage = document.getElementById("playerStage");
@@ -722,7 +811,9 @@ function setUiLang(lang, skipSave) {
     btnPaste: d.paste, btnClear: d.clear, dropLabel: d.dropLabel,
     lblLang: d.lblLang, lblBeam: d.lblBeam, lblThreads: d.lblThreads, lblHotwords: d.lblHotwords,
     btnStart: d.btnStart, btnCancel: d.btnCancel, lblMerge: d.lblMerge,
-    lblTranslate: d.lblTranslate, btnTranslate: d.btnTranslate, lblAutoTr: d.lblAutoTr,
+    lblTranslate: d.lblTranslate, btnTranslate: d.btnTranslate, lblAutoTr: d.lblAutoTr, btnAiSettings: d.btnAiSettings,
+    lblAiProvider: d.lblAiProvider, lblAiModel: d.lblAiModel, lblAiKey: d.lblAiKey,
+    lblAiBaseUrl: d.lblAiBaseUrl, lblAiContext: d.lblAiContext,
     kDur: d.kDur, kLoad: d.kLoad, kDecode: d.kDecode, kRtf: d.kRtf, kCues: d.kCues, kWords: d.kWords,
     vTabTable: d.vTabTable, vTabText: d.vTabText, vTabSrt: d.vTabSrt,
     btnCopy: d.btnCopy, emptyTitle: d.emptyTitle, emptyHint: d.emptyHint,
@@ -751,6 +842,14 @@ function setUiLang(lang, skipSave) {
 
   const bSel = document.getElementById("beamSelect");
   if (bSel.options.length >= 2) { bSel.options[0].textContent = d.beam4; bSel.options[1].textContent = d.beam1; }
+  const teSel = document.getElementById("trEngineSelect");
+  if (teSel && teSel.options.length >= 3) {
+    teSel.options[0].textContent = d.trEngGoogle;
+    teSel.options[1].textContent = d.trEngAi;
+    teSel.options[2].textContent = d.trEngOffline;
+  }
+  updateAiKeyPlaceholder();
+  document.getElementById("aiContextInput").placeholder = d.aiCtxPh;
   if (languagesCatalog.length) populateLanguages(languagesCatalog, document.getElementById("langSelect").value);
   if (translateCatalog.length) populateTranslateLangs(translateCatalog, document.getElementById("trLangSelect").value);
   const tSel = document.getElementById("threadsSelect");
@@ -773,6 +872,61 @@ function updateMissingBanner() {
   else b.classList.add("hidden");
 }
 
+function updateAiKeyPlaceholder() {
+  const prov = document.getElementById("aiProviderSelect").value || "gemini";
+  const preset = AI_PRESETS[prov] || AI_PRESETS.custom;
+  document.getElementById("aiKeyInput").placeholder = preset.local ? t().aiKeyPhLocal : t().aiKeyPhCloud;
+}
+
+function syncAiUiVisibility(autoOpen) {
+  const eng = document.getElementById("trEngineSelect").value || "google";
+  const isAi = eng === "ai";
+  document.getElementById("btnAiSettings").classList.toggle("hidden", !isAi);
+  if (!isAi) {
+    aiPanelOpen = false;
+  } else if (autoOpen) {
+    aiPanelOpen = true;
+  }
+  document.getElementById("aiSettingsPanel").classList.toggle("hidden", !isAi || !aiPanelOpen);
+}
+
+function onTranslateEngineChange() {
+  syncAiUiVisibility(true);
+  persistConfig();
+}
+
+function toggleAiPanel() {
+  aiPanelOpen = !aiPanelOpen;
+  syncAiUiVisibility(false);
+}
+
+function onAiProviderChange() {
+  const prov = document.getElementById("aiProviderSelect").value || "gemini";
+  const preset = AI_PRESETS[prov];
+  if (preset && prov !== "custom") {
+    document.getElementById("aiBaseUrlInput").value = preset.url;
+    document.getElementById("aiModelInput").value = preset.model;
+  }
+  updateAiKeyPlaceholder();
+  persistConfig();
+}
+
+function toggleAiKeyVisibility() {
+  const inp = document.getElementById("aiKeyInput");
+  inp.type = inp.type === "password" ? "text" : "password";
+}
+
+function getTranslatePayload() {
+  return {
+    translate_engine: document.getElementById("trEngineSelect").value || "google",
+    ai_provider: document.getElementById("aiProviderSelect").value || "gemini",
+    ai_base_url: document.getElementById("aiBaseUrlInput").value.trim(),
+    ai_model: document.getElementById("aiModelInput").value.trim(),
+    ai_api_key: document.getElementById("aiKeyInput").value.trim(),
+    ai_context: document.getElementById("aiContextInput").value.trim(),
+  };
+}
+
 function persistConfig() {
   send({
     cmd: "save_config",
@@ -785,6 +939,7 @@ function persistConfig() {
     translate_lang: document.getElementById("trLangSelect").value || "ar",
     auto_translate: document.getElementById("chkAutoTr").checked,
     download_video: document.getElementById("chkDownloadVideo").checked,
+    ...getTranslatePayload(),
   });
 }
 
@@ -1022,18 +1177,20 @@ function startTranscription() {
     translate_lang: document.getElementById("trLangSelect").value || "ar",
     auto_translate: document.getElementById("chkAutoTr").checked,
     download_video: document.getElementById("chkDownloadVideo").checked,
+    ...getTranslatePayload(),
   });
 }
 
 function startTranslation() {
   if (!cues.length) return;
   const target = document.getElementById("trLangSelect").value || "ar";
+  persistConfig();
   document.getElementById("btnTranslate").disabled = true;
   document.getElementById("btnCancel").classList.remove("hidden");
   const st = document.getElementById("trStatus");
   st.className = "tr-status";
   st.textContent = "...";
-  send({ cmd: "translate", target_lang: target });
+  send({ cmd: "translate", target_lang: target, ...getTranslatePayload() });
 }
 
 function exportFile(format) {
@@ -1266,9 +1423,16 @@ window.__onRustEvent = function(ev) {
       document.getElementById("hotwordsInput").value = ev.config?.hotwords || "";
       document.getElementById("chkAutoTr").checked = !!ev.config?.auto_translate;
       document.getElementById("chkDownloadVideo").checked = ev.config?.download_video !== false;
+      document.getElementById("trEngineSelect").value = ev.config?.translate_engine || "google";
+      document.getElementById("aiProviderSelect").value = ev.config?.ai_provider || "gemini";
+      document.getElementById("aiBaseUrlInput").value = ev.config?.ai_base_url || AI_PRESETS[ev.config?.ai_provider || "gemini"]?.url || "";
+      document.getElementById("aiModelInput").value = ev.config?.ai_model || AI_PRESETS[ev.config?.ai_provider || "gemini"]?.model || "";
+      document.getElementById("aiKeyInput").value = ev.config?.ai_api_key || "";
+      document.getElementById("aiContextInput").value = ev.config?.ai_context || "";
       populateLanguages(ev.languages, ev.config?.asr_lang || "auto");
       populateTranslateLangs(ev.translate_languages || [], ev.config?.translate_lang || "ar");
       setUiLang(ev.config?.ui_lang || "en", true);
+      syncAiUiVisibility(false);
       applySubFontSize();
       break;
     }
@@ -1348,7 +1512,7 @@ window.__onRustEvent = function(ev) {
     case "translate_done": {
       document.getElementById("btnTranslate").disabled = false;
       document.getElementById("btnCancel").classList.add("hidden");
-      const route = ev.pivot ? `pivot: ${ev.pivot}` : "direct";
+      const route = ev.route || "done";
       const st = document.getElementById("trStatus");
       st.className = "tr-status ok";
       st.textContent = t().trDoneToast(ev.count, route);

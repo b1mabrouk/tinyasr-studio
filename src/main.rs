@@ -29,7 +29,7 @@ use transcribe::{
     format_srt_mode, format_txt_mode, format_vtt_mode, run_transcription, write_utf8_bom, Cue,
     ExportMode, TranscribeOutput, TranscribeParams, TranscribeStats, WorkerEvent,
 };
-use translate::{translate_catalog, translate_cues, TranslateLangItem};
+use translate::{translate_catalog, translate_cues, TranslateLangItem, TranslateOptions};
 use wry::{DragDropEvent, WebContext, WebViewBuilder};
 
 const ICON_RGBA: &[u8] = include_bytes!("../assets/icon_64.rgba");
@@ -50,6 +50,18 @@ enum IpcCmd {
         translate_lang: String,
         auto_translate: bool,
         download_video: bool,
+        #[serde(default)]
+        translate_engine: String,
+        #[serde(default)]
+        ai_provider: String,
+        #[serde(default)]
+        ai_base_url: String,
+        #[serde(default)]
+        ai_model: String,
+        #[serde(default)]
+        ai_api_key: String,
+        #[serde(default)]
+        ai_context: String,
     },
     #[serde(rename = "pick_file")]
     PickFile,
@@ -67,9 +79,35 @@ enum IpcCmd {
         translate_lang: String,
         auto_translate: bool,
         download_video: bool,
+        #[serde(default)]
+        translate_engine: String,
+        #[serde(default)]
+        ai_provider: String,
+        #[serde(default)]
+        ai_base_url: String,
+        #[serde(default)]
+        ai_model: String,
+        #[serde(default)]
+        ai_api_key: String,
+        #[serde(default)]
+        ai_context: String,
     },
     #[serde(rename = "translate")]
-    Translate { target_lang: String },
+    Translate {
+        target_lang: String,
+        #[serde(default)]
+        translate_engine: String,
+        #[serde(default)]
+        ai_provider: String,
+        #[serde(default)]
+        ai_base_url: String,
+        #[serde(default)]
+        ai_model: String,
+        #[serde(default)]
+        ai_api_key: String,
+        #[serde(default)]
+        ai_context: String,
+    },
     #[serde(rename = "update_cue")]
     UpdateCue {
         id: usize,
@@ -148,7 +186,7 @@ enum AppEvent {
     #[serde(rename = "translate_done")]
     TranslateDone {
         target_lang: String,
-        pivot: Option<String>,
+        route: String,
         count: usize,
     },
     #[serde(rename = "translate_error")]
@@ -172,7 +210,7 @@ fn eval_event(webview: &wry::WebView, ev: &AppEvent) {
 }
 
 fn spawn_translation_job(
-    target_lang: String,
+    opts: TranslateOptions,
     cancel: Arc<AtomicBool>,
     output_arc: Arc<Mutex<Option<TranscribeOutput>>>,
     proxy: tao::event_loop::EventLoopProxy<AppEvent>,
@@ -196,7 +234,7 @@ fn spawn_translation_job(
         }
         let cache_dir = translate_models_dir();
         let p_ev = proxy.clone();
-        let res = translate_cues(&cues, &src_lang, &target_lang, &cache_dir, &cancel, |pct, msg, updates| {
+        let res = translate_cues(&cues, &src_lang, &opts, &cache_dir, &cancel, |pct, msg, updates| {
             let _ = p_ev.send_event(AppEvent::TranslateProgress {
                 message: msg.to_string(),
                 percent: pct,
@@ -204,7 +242,7 @@ fn spawn_translation_job(
             });
         });
         match res {
-            Ok((translated, pivot)) => {
+            Ok((translated, route)) => {
                 let count = translated.len();
                 if let Ok(mut guard) = output_arc.lock() {
                     if let Some(ref mut out) = *guard {
@@ -214,8 +252,8 @@ fn spawn_translation_job(
                     }
                 }
                 let _ = proxy.send_event(AppEvent::TranslateDone {
-                    target_lang,
-                    pivot,
+                    target_lang: opts.target_lang,
+                    route,
                     count,
                 });
             }
@@ -230,6 +268,12 @@ fn run_cli(args: &[String]) -> Result<(), String> {
     let mut input: Option<String> = None;
     let mut lang = String::from("auto");
     let mut translate_to: Option<String> = None;
+    let mut translate_engine = String::from("google");
+    let mut ai_provider = String::from("gemini");
+    let mut ai_base_url = String::new();
+    let mut ai_model = String::new();
+    let mut ai_api_key = std::env::var("TINYASR_AI_KEY").unwrap_or_default();
+    let mut ai_context = String::new();
     let mut variant = ExportMode::Original;
     let mut out_path: Option<PathBuf> = None;
     let mut stats_out: Option<PathBuf> = None;
@@ -256,6 +300,42 @@ fn run_cli(args: &[String]) -> Result<(), String> {
                 i += 1;
                 if let Some(v) = args.get(i) {
                     translate_to = Some(v.clone());
+                }
+            }
+            "--translate-engine" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    translate_engine = v.clone();
+                }
+            }
+            "--ai-provider" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    ai_provider = v.clone();
+                }
+            }
+            "--ai-base-url" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    ai_base_url = v.clone();
+                }
+            }
+            "--ai-model" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    ai_model = v.clone();
+                }
+            }
+            "--ai-key" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    ai_api_key = v.clone();
+                }
+            }
+            "--ai-context" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    ai_context = v.clone();
                 }
             }
             "--variant" => {
@@ -345,18 +425,27 @@ fn run_cli(args: &[String]) -> Result<(), String> {
     let cancel = AtomicBool::new(false);
     let mut output = run_transcription(&params, &mdir, &cancel, |_| {})?;
 
-    let mut pivot_used: Option<String> = None;
+    let mut route_used: Option<String> = None;
     if let Some(trg) = translate_to.as_deref() {
         let tr_dir = custom_tr_dir.unwrap_or_else(translate_models_dir);
-        let (translations, pivot) = translate_cues(
+        let opts = TranslateOptions {
+            engine: translate_engine,
+            target_lang: trg.to_string(),
+            ai_provider,
+            ai_base_url,
+            ai_model,
+            ai_api_key,
+            ai_context,
+        };
+        let (translations, route) = translate_cues(
             &output.cues,
             &output.stats.detected_lang,
-            trg,
+            &opts,
             &tr_dir,
             &cancel,
             |_, _, _| {},
         )?;
-        pivot_used = pivot;
+        route_used = Some(route);
         for (c, tr_text) in output.cues.iter_mut().zip(translations.into_iter()) {
             c.translation = Some(tr_text);
         }
@@ -383,7 +472,7 @@ fn run_cli(args: &[String]) -> Result<(), String> {
         let val = serde_json::json!({
             "stats": output.stats,
             "translate_to": translate_to,
-            "pivot": pivot_used,
+            "route": route_used,
             "variant": format!("{variant:?}"),
         });
         fs::write(&sp, serde_json::to_string_pretty(&val).unwrap_or_default())
@@ -405,7 +494,7 @@ fn main() {
                     "TinyASR Studio v{}\n\n\
                      GUI Mode:\n  tinyasr-studio\n\n\
                      CLI Mode:\n  tinyasr-studio --cli <file_or_url> --lang <auto|en|ar|tr|...> --out <file.srt|vtt|txt|json>\n\
-                     Options:\n  --translate CODE   Offline translate via fxtranslate (e.g. ar, en, fr, es)\n  --variant MODE     original | translated | bilingual\n  --threads N        Worker threads (default: auto up to 8)\n  --beam 4|1         Beam width (4 = accuracy, 1 = fastest)\n  --hotwords STR     Comma-separated context hotwords\n  --no-merge         Disable Smart Subtitle Merge\n  --keep-video       Keep downloaded MP4 from URL\n  --models-dir P     Override ASR models directory\n  --stats-out P      Write stats JSON to path",
+                     Options:\n  --translate CODE          Target language code (e.g. ar, en, fr, es)\n  --translate-engine ENG    google (default) | ai | offline\n  --ai-provider PROV        gemini | openai | deepseek | groq | ollama | lmstudio | custom\n  --ai-base-url URL         OpenAI-compatible API base URL\n  --ai-model MODEL          Model name for AI translation\n  --ai-key KEY              API key (or set TINYASR_AI_KEY env var)\n  --ai-context TEXT         Context / glossary notes for AI translation\n  --variant MODE            original | translated | bilingual\n  --threads N               Worker threads (default: auto up to 8)\n  --beam 4|1                Beam width (4 = accuracy, 1 = fastest)\n  --hotwords STR            Comma-separated context hotwords\n  --no-merge                Disable Smart Subtitle Merge\n  --keep-video              Keep downloaded MP4 from URL\n  --models-dir P            Override ASR models directory\n  --translate-models-dir P  Override fxtranslate models directory\n  --stats-out P             Write stats JSON to path",
                     env!("CARGO_PKG_VERSION")
                 );
                 return;
@@ -483,6 +572,12 @@ fn main() {
                     translate_lang,
                     auto_translate,
                     download_video,
+                    translate_engine,
+                    ai_provider,
+                    ai_base_url,
+                    ai_model,
+                    ai_api_key,
+                    ai_context,
                 } => {
                     let cfg = AppConfig {
                         ui_lang,
@@ -494,6 +589,20 @@ fn main() {
                         translate_lang,
                         auto_translate,
                         download_video,
+                        translate_engine: if translate_engine.is_empty() {
+                            "google".to_string()
+                        } else {
+                            translate_engine
+                        },
+                        ai_provider: if ai_provider.is_empty() {
+                            "gemini".to_string()
+                        } else {
+                            ai_provider
+                        },
+                        ai_base_url,
+                        ai_model,
+                        ai_api_key,
+                        ai_context,
                     };
                     let _ = save_config(&cfg);
                 }
@@ -557,6 +666,12 @@ fn main() {
                     translate_lang,
                     auto_translate,
                     download_video,
+                    translate_engine,
+                    ai_provider,
+                    ai_base_url,
+                    ai_model,
+                    ai_api_key,
+                    ai_context,
                 } => {
                     cancel_ipc.store(false, Ordering::SeqCst);
                     let cancel_w = cancel_ipc.clone();
@@ -639,12 +754,24 @@ fn main() {
                                     && translate::normalize_fx_code(&stats.detected_lang)
                                         != translate::normalize_fx_code(&translate_lang)
                                 {
-                                    spawn_translation_job(
-                                        translate_lang,
-                                        cancel_w,
-                                        output_w,
-                                        p,
-                                    );
+                                    let opts = TranslateOptions {
+                                        engine: if translate_engine.is_empty() {
+                                            "google".to_string()
+                                        } else {
+                                            translate_engine
+                                        },
+                                        target_lang: translate_lang,
+                                        ai_provider: if ai_provider.is_empty() {
+                                            "gemini".to_string()
+                                        } else {
+                                            ai_provider
+                                        },
+                                        ai_base_url,
+                                        ai_model,
+                                        ai_api_key,
+                                        ai_context,
+                                    };
+                                    spawn_translation_job(opts, cancel_w, output_w, p);
                                 }
                             }
                             Err(msg) => {
@@ -653,10 +780,35 @@ fn main() {
                         }
                     });
                 }
-                IpcCmd::Translate { target_lang } => {
+                IpcCmd::Translate {
+                    target_lang,
+                    translate_engine,
+                    ai_provider,
+                    ai_base_url,
+                    ai_model,
+                    ai_api_key,
+                    ai_context,
+                } => {
                     cancel_ipc.store(false, Ordering::SeqCst);
-                    spawn_translation_job(
+                    let opts = TranslateOptions {
+                        engine: if translate_engine.is_empty() {
+                            "google".to_string()
+                        } else {
+                            translate_engine
+                        },
                         target_lang,
+                        ai_provider: if ai_provider.is_empty() {
+                            "gemini".to_string()
+                        } else {
+                            ai_provider
+                        },
+                        ai_base_url,
+                        ai_model,
+                        ai_api_key,
+                        ai_context,
+                    };
+                    spawn_translation_job(
+                        opts,
                         cancel_ipc.clone(),
                         output_ipc.clone(),
                         proxy_ipc.clone(),
