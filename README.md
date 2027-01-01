@@ -6,15 +6,26 @@
 [![Translation](https://img.shields.io/badge/Translate-fxtranslate%20(Firefox)-a78bfa.svg)](https://github.com/gregtatum/translations)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-22c55e.svg)](#installation)
 
-A fast, lightweight, cross-platform **desktop GUI & CLI** for **offline speech-to-text, offline neural translation, and live video subtitle playback (including borderless fullscreen)** — **CPU-only, no GPU and no API keys required**.
+A fast, lightweight, cross-platform **desktop GUI & CLI** for **offline speech-to-text, multi-engine subtitle translation, and live video playback (including borderless fullscreen)** — **CPU-only, no GPU required**.
 
-Powered by [**tinyasr**](https://github.com/dkaraush/tinyasr) (INT4 Zipformer, ~30–38 MiB per model, 75 languages) and [**fxtranslate**](https://github.com/gregtatum/translations) (native Rust port of Firefox Translations / Bergamot with automatic English pivot routing).
+Powered by [**tinyasr**](https://github.com/dkaraush/tinyasr) (INT4 Zipformer, ~30–38 MiB per model, 75 languages) with **3 built-in translation engines**: **Google Translate Direct** (free, zero API key), **AI / LLM** (Gemini, OpenAI, DeepSeek, Groq, plus local offline **Ollama** / **LM Studio** with context & glossary), and sentence-grouped offline [**fxtranslate**](https://github.com/gregtatum/translations) (Firefox Translations / Bergamot).
+
+---
+
+## What's New in v0.3.0
+
+- **3 Translation Engines (Dropdown Selector)**:
+  1. **Google Translate Direct (Free, Zero API Key)** — Direct language pairs (e.g. `tr → ar` without English pivot), sentence-grouped for verb-final languages like Turkish, batched with automatic fallback so subtitle alignment never shifts.
+  2. **AI / LLM (Context-Aware for Dramas & Series)** — OpenAI-compatible `/chat/completions` supporting **Google Gemini**, **OpenAI**, **DeepSeek**, **Groq**, **Ollama (Local Offline)**, **LM Studio (Local Offline)**, or any custom endpoint. Sends 30-cue batches with rolling prior context, optional **Context & Glossary** (names, gender, tone), and targeted retry for any skipped line IDs.
+  3. **Offline `fxtranslate` (Improved with Sentence Grouping)** — Automatically merges incomplete consecutive subtitle fragments into fuller sentences before translating, preventing broken Turkish SOV clauses.
+- **Windows `[WinError 448]` Untrusted Mount Point Fix** — Sanitizes child `PATH` for `yt-dlp` and `ffmpeg` (resolving/filtering NTFS junctions and unreadable entries) and passes explicit `--ffmpeg-location` and `--js-runtimes node:<path>`.
+- **Safe Post-Install Launch (`runasoriginaluser`)** — Inno Setup installer now drops elevation when launching TinyASR Studio after an All-Users (`Program Files`) install.
 
 ---
 
 ## What's New in v0.2.0
 
-- **Built-in Offline Neural Translation (`fxtranslate`)** — Translate transcripts directly on CPU into Arabic, English, Turkish, French, German, Spanish, Italian, Portuguese, Russian, and 25+ more languages with zero cloud APIs. Pairs without a direct model (e.g. `tr → ar`) automatically pivot through English (`tr → en → ar`).
+- **Built-in Offline Neural Translation (`fxtranslate`)** — Translate transcripts directly on CPU into 36 target languages with zero cloud APIs.
 - **Embedded Video Player with Fullscreen Subtitles** — Watch local or downloaded YouTube videos right inside the app with crisp broadcast-styled subtitles rendered **above the video even in true borderless fullscreen** (`F` or double-click). Includes:
   - Subtitle overlay modes: **Bilingual**, **Translated**, **Original**, or **Off**
   - Adjustable subtitle font size (`A-` / `A+`), playback speed (`0.75×`–`2×`), volume, scrubbing & keyboard shortcuts (`Space`, `F`, `←`/`→`, `Esc`)
@@ -103,8 +114,16 @@ RUSTFLAGS="-C target-cpu=native" cargo build --release
 # Auto-detect language and export SRT
 tinyasr-studio --cli input.mp4 --lang auto --out subtitles.srt
 
-# Transcribe Turkish video and translate offline to Arabic (fxtranslate)
+# Transcribe Turkish video and translate directly to Arabic (Google Translate free, default)
 tinyasr-studio --cli video.mp4 --lang tr --translate ar --variant translated --out video.ar.srt
+
+# Translate using sentence-grouped offline fxtranslate
+tinyasr-studio --cli video.mp4 --lang tr --translate ar --translate-engine offline --variant translated --out video.ar.srt
+
+# Translate using AI / LLM (Gemini API or local Ollama / LM Studio)
+tinyasr-studio --cli video.mp4 --lang tr --translate ar --translate-engine ai \
+  --ai-provider ollama --ai-model qwen2.5:7b \
+  --ai-context "Drama dialogue, natural Arabic" --variant bilingual --out video.vtt
 
 # Export bilingual WebVTT from a YouTube URL
 tinyasr-studio --cli "https://www.youtube.com/watch?v=VIDEO_ID" \
@@ -115,9 +134,13 @@ tinyasr-studio --cli "https://www.youtube.com/watch?v=VIDEO_ID" \
 
 ## العربية (نظرة سريعة)
 
-**TinyASR Studio v0.2.0** تطبيق سطح مكتب مفتوح المصدر بلغة **Rust** يجمع في برنامج واحد خفيف (بدون GPU وبدون مفاتيح API):
+**TinyASR Studio v0.3.0** تطبيق سطح مكتب مفتوح المصدر بلغة **Rust** يجمع في برنامج واحد خفيف (بدون GPU):
 - **تفريغ صوتي أوفلاين فائق السرعة** لأكثر من 70 لغة عبر `tinyasr` (~30 MB لكل نموذج).
-- **ترجمة عصبية أوفلاين مدمجة** عبر `fxtranslate` (محرك Firefox Translations / Bergamot الأصلي) مع توجيه تلقائي عبر الإنجليزية عند الحاجة (مثل التركية ← الإنجليزية ← العربية).
+- **3 محركات ترجمة مدمجة**:
+  1. **Google Translate مباشر (مجاني وبدون مفتاح API)** مع تجميع الجمل لتحسين الترجمة التركية والعربية.
+  2. **ذكاء اصطناعي AI / LLM** يدعم **Gemini / OpenAI / DeepSeek / Groq** وأيضاً **Ollama وLM Studio أوفلاين محلياً** مع سياق متتابع وقاموس أسماء.
+  3. **ترجمة أوفلاين خفيفة (`fxtranslate`)** مُحسّنة بتجميع الجمل قبل الترجمة.
+- **إصلاح خطأ ويندوز `[WinError 448]`** عند تحميل الروابط عبر `yt-dlp` وتنظيف `PATH` وإطلاق التطبيق بصلاحيات المستخدم العادي بعد التثبيت.
 - **مشغّل فيديو مدمج مع إظهار الترجمة فوق الفيديو حتى في وضع ملء الشاشة** (مزدوج / مترجم / أصلي / إخفاء، تكبير وتصغير الخط، القفز لأي لحظة بالضغط على التوقيت).
 - **واجهة ثنائية اللغة (EN / عربي RTL)** مع تعديل مباشر لكل من النص الأصلي والترجمة وتصدير `SRT / VTT / TXT / JSON` أو فتح مباشر في **Subtitle Edit**.
 
