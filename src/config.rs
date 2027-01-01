@@ -13,6 +13,9 @@ pub struct AppConfig {
     pub threads: usize,
     pub smart_merge: bool,
     pub hotwords: String,
+    pub translate_lang: String,
+    pub auto_translate: bool,
+    pub download_video: bool,
 }
 
 impl Default for AppConfig {
@@ -27,6 +30,9 @@ impl Default for AppConfig {
             threads: default_threads,
             smart_merge: true,
             hotwords: String::new(),
+            translate_lang: "ar".to_string(),
+            auto_translate: false,
+            download_video: true,
         }
     }
 }
@@ -51,6 +57,20 @@ pub fn models_dir() -> PathBuf {
         .or_else(dirs::home_dir)
         .unwrap_or_else(|| PathBuf::from("."));
     let p = base.join(APP_FOLDER_NAME).join("models");
+    let _ = fs::create_dir_all(&p);
+    p
+}
+
+pub fn translate_models_dir() -> PathBuf {
+    if let Some(base) = portable_base_dir() {
+        let p = base.join("translate_models");
+        let _ = fs::create_dir_all(&p);
+        return p;
+    }
+    let base = dirs::data_local_dir()
+        .or_else(dirs::home_dir)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let p = base.join(APP_FOLDER_NAME).join("translate_models");
     let _ = fs::create_dir_all(&p);
     p
 }

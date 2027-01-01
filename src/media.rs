@@ -153,9 +153,10 @@ fn parse_percent(line: &str) -> Option<f32> {
     num_str.parse::<f32>().ok()
 }
 
-pub fn download_audio_from_url(
+pub fn download_media_from_url(
     url: &str,
     temp_dir: &Path,
+    keep_video: bool,
     cancel: &AtomicBool,
     on_progress: &dyn Fn(f32, &str),
 ) -> Result<(PathBuf, String), String> {
@@ -182,10 +183,18 @@ pub fn download_audio_from_url(
     if has_node {
         cmd.args(["--js-runtimes", "node"]);
     }
+    cmd.arg("--no-playlist");
+    if keep_video {
+        cmd.args([
+            "-f",
+            "bv*[height<=720][ext=mp4]+ba[ext=m4a]/bv*[height<=720]+ba/b[ext=mp4]/b",
+            "--merge-output-format",
+            "mp4",
+        ]);
+    } else {
+        cmd.args(["-f", "bestaudio/best"]);
+    }
     cmd.args([
-        "--no-playlist",
-        "-f",
-        "bestaudio/best",
         "--newline",
         "--no-warnings",
         "--print",

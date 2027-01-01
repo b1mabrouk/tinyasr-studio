@@ -3,12 +3,18 @@
 mod config;
 mod media;
 mod models;
+mod server;
 mod transcribe;
+mod translate;
 
-use config::{load_config, models_dir, save_config, startup_log_path, webview_data_dir, AppConfig};
+use config::{
+    load_config, models_dir, save_config, startup_log_path, translate_models_dir, webview_data_dir,
+    AppConfig,
+};
 use media::{find_executable, open_in_file_manager, open_with_default_app, sanitize_filename};
 use models::{language_catalog_status, total_cached_bytes, LangStatus};
 use serde::{Deserialize, Serialize};
+use server::{is_audio_only, MediaServer};
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
@@ -18,11 +24,12 @@ use std::thread;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
-use tao::window::{Icon, WindowBuilder};
+use tao::window::{Fullscreen, Icon, WindowBuilder};
 use transcribe::{
-    format_srt, format_txt, format_vtt, run_transcription, write_utf8_bom, Cue, TranscribeOutput,
-    TranscribeParams, TranscribeStats, WorkerEvent,
+    format_srt_mode, format_txt_mode, format_vtt_mode, run_transcription, write_utf8_bom, Cue,
+    ExportMode, TranscribeOutput, TranscribeParams, TranscribeStats, WorkerEvent,
 };
+use translate::{translate_catalog, translate_cues, TranslateLangItem};
 use wry::{DragDropEvent, WebContext, WebViewBuilder};
 
 const ICON_RGBA: &[u8] = include_bytes!("../assets/icon_64.rgba");
@@ -40,9 +47,14 @@ enum IpcCmd {
         threads: usize,
         smart_merge: bool,
         hotwords: String,
+        translate_lang: String,
+        auto_translate: bool,
+        download_video: bool,
     },
     #[serde(rename = "pick_file")]
     PickFile,
+    #[serde(rename = "load_media")]
+    LoadMedia { path: String },
     #[serde(rename = "start")]
     Start {
         mode: String,
@@ -52,15 +64,29 @@ enum IpcCmd {
         threads: usize,
         smart_merge: bool,
         hotwords: String,
+        translate_lang: String,
+        auto_translate: bool,
+        download_video: bool,
     },
+    #[serde(rename = "translate")]
+    Translate { target_lang: String },
     #[serde(rename = "update_cue")]
-    UpdateCue { id: usize, text: String },
+    UpdateCue {
+        id: usize,
+        text: Option<String>,
+        translation: Option<String>,
+    },
+    #[serde(rename = "set_fullscreen")]
+    SetFullscreen { enabled: bool },
     #[serde(rename = "cancel")]
     Cancel,
     #[serde(rename = "save_file")]
-    SaveFile { format: String },
+    SaveFile {
+        format: String,
+        variant: Option<String>,
+    },
     #[serde(rename = "open_subtitle_edit")]
-    OpenSubtitleEdit,
+    OpenSubtitleEdit { variant: Option<String> },
     #[serde(rename = "open_models_dir")]
     OpenModelsDir,
 }
@@ -71,6 +97,7 @@ enum AppEvent {
     #[serde(rename = "init")]
     Init {
         languages: Vec<LangStatus>,
+        translate_languages: Vec<TranslateLangItem>,
         cached_bytes: u64,
         cpu_threads: usize,
         has_ffmpeg: bool,
@@ -80,6 +107,12 @@ enum AppEvent {
     },
     #[serde(rename = "file_selected")]
     FileSelected { path: String },
+    #[serde(rename = "media_ready")]
+    MediaReady {
+        url: String,
+        is_audio: bool,
+        title: String,
+    },
     #[serde(rename = "drag_hover")]
     DragHover { active: bool },
     #[serde(rename = "progress")]
@@ -106,6 +139,22 @@ enum AppEvent {
         languages: Vec<LangStatus>,
         cached_bytes: u64,
     },
+    #[serde(rename = "translate_progress")]
+    TranslateProgress {
+        message: String,
+        percent: f32,
+        updates: Vec<(usize, String)>,
+    },
+    #[serde(rename = "translate_done")]
+    TranslateDone {
+        target_lang: String,
+        pivot: Option<String>,
+        count: usize,
+    },
+    #[serde(rename = "translate_error")]
+    TranslateError { message: String },
+    #[serde(rename = "fullscreen")]
+    Fullscreen { enabled: bool },
     #[serde(rename = "error")]
     Error { message: String },
     #[serde(rename = "toast")]
@@ -122,15 +171,74 @@ fn eval_event(webview: &wry::WebView, ev: &AppEvent) {
     }
 }
 
+fn spawn_translation_job(
+    target_lang: String,
+    cancel: Arc<AtomicBool>,
+    output_arc: Arc<Mutex<Option<TranscribeOutput>>>,
+    proxy: tao::event_loop::EventLoopProxy<AppEvent>,
+) {
+    thread::spawn(move || {
+        let snapshot = output_arc
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().map(|o| (o.cues.clone(), o.stats.detected_lang.clone())));
+        let Some((cues, src_lang)) = snapshot else {
+            let _ = proxy.send_event(AppEvent::TranslateError {
+                message: "No transcript available to translate.".to_string(),
+            });
+            return;
+        };
+        if cues.is_empty() {
+            let _ = proxy.send_event(AppEvent::TranslateError {
+                message: "Transcript is empty.".to_string(),
+            });
+            return;
+        }
+        let cache_dir = translate_models_dir();
+        let p_ev = proxy.clone();
+        let res = translate_cues(&cues, &src_lang, &target_lang, &cache_dir, &cancel, |pct, msg, updates| {
+            let _ = p_ev.send_event(AppEvent::TranslateProgress {
+                message: msg.to_string(),
+                percent: pct,
+                updates,
+            });
+        });
+        match res {
+            Ok((translated, pivot)) => {
+                let count = translated.len();
+                if let Ok(mut guard) = output_arc.lock() {
+                    if let Some(ref mut out) = *guard {
+                        for (c, tr_text) in out.cues.iter_mut().zip(translated.into_iter()) {
+                            c.translation = Some(tr_text);
+                        }
+                    }
+                }
+                let _ = proxy.send_event(AppEvent::TranslateDone {
+                    target_lang,
+                    pivot,
+                    count,
+                });
+            }
+            Err(message) => {
+                let _ = proxy.send_event(AppEvent::TranslateError { message });
+            }
+        }
+    });
+}
+
 fn run_cli(args: &[String]) -> Result<(), String> {
     let mut input: Option<String> = None;
     let mut lang = String::from("auto");
+    let mut translate_to: Option<String> = None;
+    let mut variant = ExportMode::Original;
     let mut out_path: Option<PathBuf> = None;
     let mut stats_out: Option<PathBuf> = None;
     let mut custom_models_dir: Option<PathBuf> = None;
+    let mut custom_tr_dir: Option<PathBuf> = None;
     let mut hotwords = String::new();
     let mut beam = tinyasr::DEFAULT_BEAM;
     let mut smart_merge = true;
+    let mut keep_video = false;
     let mut threads = thread::available_parallelism()
         .map(|n| n.get().min(8))
         .unwrap_or(4);
@@ -142,6 +250,18 @@ fn run_cli(args: &[String]) -> Result<(), String> {
                 i += 1;
                 if let Some(v) = args.get(i) {
                     lang = v.clone();
+                }
+            }
+            "--translate" | "-T" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    translate_to = Some(v.clone());
+                }
+            }
+            "--variant" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    variant = ExportMode::from_str_lossy(v);
                 }
             }
             "--out" | "-o" => {
@@ -160,6 +280,12 @@ fn run_cli(args: &[String]) -> Result<(), String> {
                 i += 1;
                 if let Some(v) = args.get(i) {
                     custom_models_dir = Some(PathBuf::from(v));
+                }
+            }
+            "--translate-models-dir" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    custom_tr_dir = Some(PathBuf::from(v));
                 }
             }
             "--threads" | "-t" => {
@@ -183,6 +309,9 @@ fn run_cli(args: &[String]) -> Result<(), String> {
             "--no-merge" => {
                 smart_merge = false;
             }
+            "--keep-video" => {
+                keep_video = true;
+            }
             s if !s.starts_with('-') && input.is_none() => {
                 input = Some(s.to_string());
             }
@@ -194,7 +323,7 @@ fn run_cli(args: &[String]) -> Result<(), String> {
     }
 
     let input = input.ok_or_else(|| {
-        "Usage: tinyasr-studio --cli <file_or_url> --lang <auto|en|ar|tr|...> --out <file.srt|vtt|txt|json> [--threads N] [--beam 4|1] [--hotwords \"a,b\"] [--no-merge] [--models-dir DIR]".to_string()
+        "Usage: tinyasr-studio --cli <file_or_url> --lang <auto|en|ar|tr|...> [--translate ar] [--variant original|translated|bilingual] --out <file.srt|vtt|txt|json>".to_string()
     })?;
     let out = out_path.ok_or_else(|| "Missing required --out <path>".to_string())?;
     let mode = if input.starts_with("http://") || input.starts_with("https://") {
@@ -211,26 +340,54 @@ fn run_cli(args: &[String]) -> Result<(), String> {
         threads,
         hotwords,
         smart_merge,
+        keep_video,
     };
     let cancel = AtomicBool::new(false);
-    let output = run_transcription(&params, &mdir, &cancel, |_| {})?;
+    let mut output = run_transcription(&params, &mdir, &cancel, |_| {})?;
+
+    let mut pivot_used: Option<String> = None;
+    if let Some(trg) = translate_to.as_deref() {
+        let tr_dir = custom_tr_dir.unwrap_or_else(translate_models_dir);
+        let (translations, pivot) = translate_cues(
+            &output.cues,
+            &output.stats.detected_lang,
+            trg,
+            &tr_dir,
+            &cancel,
+            |_, _, _| {},
+        )?;
+        pivot_used = pivot;
+        for (c, tr_text) in output.cues.iter_mut().zip(translations.into_iter()) {
+            c.translation = Some(tr_text);
+        }
+        if variant == ExportMode::Original {
+            variant = ExportMode::Translated;
+        }
+    }
+
     let ext = out
         .extension()
         .and_then(|s| s.to_str())
         .unwrap_or("srt")
         .to_ascii_lowercase();
     match ext.as_str() {
-        "vtt" => write_utf8_bom(&out, &format_vtt(&output.cues))?,
-        "txt" => write_utf8_bom(&out, &format_txt(&output.cues))?,
+        "vtt" => write_utf8_bom(&out, &format_vtt_mode(&output.cues, variant))?,
+        "txt" => write_utf8_bom(&out, &format_txt_mode(&output.cues, variant))?,
         "json" => {
             let j = serde_json::to_string_pretty(&output).map_err(|e| e.to_string())?;
             fs::write(&out, j).map_err(|e| e.to_string())?;
         }
-        _ => write_utf8_bom(&out, &format_srt(&output.cues))?,
+        _ => write_utf8_bom(&out, &format_srt_mode(&output.cues, variant))?,
     }
     if let Some(sp) = stats_out {
-        let j = serde_json::to_string_pretty(&output.stats).map_err(|e| e.to_string())?;
-        fs::write(&sp, j).map_err(|e| e.to_string())?;
+        let val = serde_json::json!({
+            "stats": output.stats,
+            "translate_to": translate_to,
+            "pivot": pivot_used,
+            "variant": format!("{variant:?}"),
+        });
+        fs::write(&sp, serde_json::to_string_pretty(&val).unwrap_or_default())
+            .map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -248,7 +405,7 @@ fn main() {
                     "TinyASR Studio v{}\n\n\
                      GUI Mode:\n  tinyasr-studio\n\n\
                      CLI Mode:\n  tinyasr-studio --cli <file_or_url> --lang <auto|en|ar|tr|...> --out <file.srt|vtt|txt|json>\n\
-                     Options:\n  --threads N     Worker threads (default: auto up to 8)\n  --beam 4|1      Beam width (4 = accuracy, 1 = fastest)\n  --hotwords STR  Comma-separated context hotwords\n  --no-merge      Disable Smart Subtitle Merge\n  --models-dir P  Override models cache directory\n  --stats-out P   Write stats JSON to path",
+                     Options:\n  --translate CODE   Offline translate via fxtranslate (e.g. ar, en, fr, es)\n  --variant MODE     original | translated | bilingual\n  --threads N        Worker threads (default: auto up to 8)\n  --beam 4|1         Beam width (4 = accuracy, 1 = fastest)\n  --hotwords STR     Comma-separated context hotwords\n  --no-merge         Disable Smart Subtitle Merge\n  --keep-video       Keep downloaded MP4 from URL\n  --models-dir P     Override ASR models directory\n  --stats-out P      Write stats JSON to path",
                     env!("CARGO_PKG_VERSION")
                 );
                 return;
@@ -268,6 +425,7 @@ fn main() {
         }
     }
 
+    let media_server = Arc::new(MediaServer::start().expect("Failed to start local media server"));
     let event_loop = EventLoopBuilder::<AppEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
 
@@ -275,8 +433,8 @@ fn main() {
     let window = WindowBuilder::new()
         .with_title("TinyASR Studio")
         .with_window_icon(app_icon)
-        .with_inner_size(LogicalSize::new(1160.0, 790.0))
-        .with_min_inner_size(LogicalSize::new(880.0, 640.0))
+        .with_inner_size(LogicalSize::new(1280.0, 820.0))
+        .with_min_inner_size(LogicalSize::new(900.0, 650.0))
         .build(&event_loop)
         .expect("Failed to create window");
 
@@ -286,7 +444,9 @@ fn main() {
     let proxy_ipc = proxy.clone();
     let cancel_ipc = cancel_flag.clone();
     let output_ipc = last_output.clone();
+    let server_ipc = media_server.clone();
     let proxy_dd = proxy.clone();
+    let server_dd = media_server.clone();
 
     let mut web_context = WebContext::new(Some(webview_data_dir()));
 
@@ -304,6 +464,7 @@ fn main() {
                         .unwrap_or(4);
                     let _ = proxy_ipc.send_event(AppEvent::Init {
                         languages: language_catalog_status(&mdir),
+                        translate_languages: translate_catalog(),
                         cached_bytes: total_cached_bytes(&mdir),
                         cpu_threads,
                         has_ffmpeg: find_executable("ffmpeg").is_some(),
@@ -319,6 +480,9 @@ fn main() {
                     threads,
                     smart_merge,
                     hotwords,
+                    translate_lang,
+                    auto_translate,
+                    download_video,
                 } => {
                     let cfg = AppConfig {
                         ui_lang,
@@ -327,11 +491,15 @@ fn main() {
                         threads,
                         smart_merge,
                         hotwords,
+                        translate_lang,
+                        auto_translate,
+                        download_video,
                     };
                     let _ = save_config(&cfg);
                 }
                 IpcCmd::PickFile => {
                     let p = proxy_ipc.clone();
+                    let srv = server_ipc.clone();
                     thread::spawn(move || {
                         let picked = rfd::FileDialog::new()
                             .set_title("Select Video or Audio File")
@@ -345,11 +513,38 @@ fn main() {
                             .add_filter("All Files", &["*"])
                             .pick_file();
                         if let Some(path) = picked {
+                            let url = srv.set_media(path.clone());
+                            let title = path
+                                .file_name()
+                                .and_then(|s| s.to_str())
+                                .unwrap_or("media")
+                                .to_string();
                             let _ = p.send_event(AppEvent::FileSelected {
                                 path: path.to_string_lossy().to_string(),
                             });
+                            let _ = p.send_event(AppEvent::MediaReady {
+                                url,
+                                is_audio: is_audio_only(&path),
+                                title,
+                            });
                         }
                     });
+                }
+                IpcCmd::LoadMedia { path } => {
+                    let pb = PathBuf::from(&path);
+                    if pb.is_file() {
+                        let url = server_ipc.set_media(pb.clone());
+                        let title = pb
+                            .file_name()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("media")
+                            .to_string();
+                        let _ = proxy_ipc.send_event(AppEvent::MediaReady {
+                            url,
+                            is_audio: is_audio_only(&pb),
+                            title,
+                        });
+                    }
                 }
                 IpcCmd::Start {
                     mode,
@@ -359,11 +554,15 @@ fn main() {
                     threads,
                     smart_merge,
                     hotwords,
+                    translate_lang,
+                    auto_translate,
+                    download_video,
                 } => {
                     cancel_ipc.store(false, Ordering::SeqCst);
                     let cancel_w = cancel_ipc.clone();
                     let output_w = output_ipc.clone();
                     let p = proxy_ipc.clone();
+                    let srv = server_ipc.clone();
                     let mdir = models_dir();
                     let params = TranscribeParams {
                         mode,
@@ -373,6 +572,7 @@ fn main() {
                         threads,
                         hotwords,
                         smart_merge,
+                        keep_video: download_video,
                     };
                     thread::spawn(move || {
                         let p_ev = p.clone();
@@ -413,15 +613,39 @@ fn main() {
                             Ok(out) => {
                                 let stats = out.stats.clone();
                                 let cues = out.cues.clone();
+                                if let Some(ref mp) = stats.media_path {
+                                    let pb = PathBuf::from(mp);
+                                    if pb.is_file() {
+                                        let url = srv.set_media(pb.clone());
+                                        let _ = p.send_event(AppEvent::MediaReady {
+                                            url,
+                                            is_audio: is_audio_only(&pb),
+                                            title: stats.title.clone(),
+                                        });
+                                    }
+                                }
                                 if let Ok(mut guard) = output_w.lock() {
                                     *guard = Some(out);
                                 }
                                 let _ = p.send_event(AppEvent::Done {
-                                    stats,
+                                    stats: stats.clone(),
                                     cues,
                                     languages: language_catalog_status(&mdir),
                                     cached_bytes: total_cached_bytes(&mdir),
                                 });
+                                if auto_translate
+                                    && !translate_lang.trim().is_empty()
+                                    && !cancel_w.load(Ordering::Relaxed)
+                                    && translate::normalize_fx_code(&stats.detected_lang)
+                                        != translate::normalize_fx_code(&translate_lang)
+                                {
+                                    spawn_translation_job(
+                                        translate_lang,
+                                        cancel_w,
+                                        output_w,
+                                        p,
+                                    );
+                                }
                             }
                             Err(msg) => {
                                 let _ = p.send_event(AppEvent::Error { message: msg });
@@ -429,19 +653,40 @@ fn main() {
                         }
                     });
                 }
-                IpcCmd::UpdateCue { id, text } => {
+                IpcCmd::Translate { target_lang } => {
+                    cancel_ipc.store(false, Ordering::SeqCst);
+                    spawn_translation_job(
+                        target_lang,
+                        cancel_ipc.clone(),
+                        output_ipc.clone(),
+                        proxy_ipc.clone(),
+                    );
+                }
+                IpcCmd::UpdateCue {
+                    id,
+                    text,
+                    translation,
+                } => {
                     if let Ok(mut guard) = output_ipc.lock() {
                         if let Some(ref mut out) = *guard {
                             if let Some(c) = out.cues.iter_mut().find(|x| x.id == id) {
-                                c.text = text;
+                                if let Some(t) = text {
+                                    c.text = t;
+                                }
+                                if let Some(tr) = translation {
+                                    c.translation = Some(tr);
+                                }
                             }
                         }
                     }
                 }
+                IpcCmd::SetFullscreen { enabled } => {
+                    let _ = proxy_ipc.send_event(AppEvent::Fullscreen { enabled });
+                }
                 IpcCmd::Cancel => {
                     cancel_ipc.store(true, Ordering::SeqCst);
                 }
-                IpcCmd::SaveFile { format } => {
+                IpcCmd::SaveFile { format, variant } => {
                     let snapshot = output_ipc.lock().ok().and_then(|g| g.clone());
                     let Some(out) = snapshot else {
                         let _ = proxy_ipc.send_event(AppEvent::Toast {
@@ -449,17 +694,22 @@ fn main() {
                         });
                         return;
                     };
+                    let mode = ExportMode::from_str_lossy(variant.as_deref().unwrap_or("original"));
                     let p = proxy_ipc.clone();
                     thread::spawn(move || {
                         let base_name = sanitize_filename(&out.stats.title);
-                        let lang = &out.stats.detected_lang;
+                        let suffix = match mode {
+                            ExportMode::Original => out.stats.detected_lang.clone(),
+                            ExportMode::Translated => "translated".to_string(),
+                            ExportMode::Bilingual => "bilingual".to_string(),
+                        };
                         let ext = match format.as_str() {
                             "vtt" => "vtt",
                             "txt" => "txt",
                             "json" => "json",
                             _ => "srt",
                         };
-                        let suggested = format!("{base_name}.{lang}.{ext}");
+                        let suggested = format!("{base_name}.{suffix}.{ext}");
                         let Some(save_path) = rfd::FileDialog::new()
                             .set_title("Save Transcript")
                             .set_file_name(&suggested)
@@ -469,14 +719,14 @@ fn main() {
                             return;
                         };
                         let write_res = match ext {
-                            "vtt" => write_utf8_bom(&save_path, &format_vtt(&out.cues)),
-                            "txt" => write_utf8_bom(&save_path, &format_txt(&out.cues)),
+                            "vtt" => write_utf8_bom(&save_path, &format_vtt_mode(&out.cues, mode)),
+                            "txt" => write_utf8_bom(&save_path, &format_txt_mode(&out.cues, mode)),
                             "json" => serde_json::to_string_pretty(&out)
                                 .map_err(|e| e.to_string())
                                 .and_then(|j| {
                                     fs::write(&save_path, j).map_err(|e| e.to_string())
                                 }),
-                            _ => write_utf8_bom(&save_path, &format_srt(&out.cues)),
+                            _ => write_utf8_bom(&save_path, &format_srt_mode(&out.cues, mode)),
                         };
                         match write_res {
                             Ok(()) => {
@@ -490,7 +740,7 @@ fn main() {
                         }
                     });
                 }
-                IpcCmd::OpenSubtitleEdit => {
+                IpcCmd::OpenSubtitleEdit { variant } => {
                     let snapshot = output_ipc.lock().ok().and_then(|g| g.clone());
                     let Some(out) = snapshot else {
                         let _ = proxy_ipc.send_event(AppEvent::Toast {
@@ -498,8 +748,14 @@ fn main() {
                         });
                         return;
                     };
+                    let mode = ExportMode::from_str_lossy(variant.as_deref().unwrap_or("original"));
                     let base = sanitize_filename(&out.stats.title);
-                    let srt_name = format!("{base}.{}.srt", out.stats.detected_lang);
+                    let suffix = match mode {
+                        ExportMode::Original => out.stats.detected_lang.clone(),
+                        ExportMode::Translated => "translated".to_string(),
+                        ExportMode::Bilingual => "bilingual".to_string(),
+                    };
+                    let srt_name = format!("{base}.{suffix}.srt");
                     let target_path = out
                         .stats
                         .source_path
@@ -511,7 +767,7 @@ fn main() {
                             let _ = fs::create_dir_all(&td);
                             td.join(&srt_name)
                         });
-                    if let Err(e) = write_utf8_bom(&target_path, &format_srt(&out.cues)) {
+                    if let Err(e) = write_utf8_bom(&target_path, &format_srt_mode(&out.cues, mode)) {
                         let _ = proxy_ipc.send_event(AppEvent::Error { message: e });
                         return;
                     }
@@ -548,8 +804,19 @@ fn main() {
                 DragDropEvent::Drop { paths, .. } => {
                     let _ = proxy_dd.send_event(AppEvent::DragHover { active: false });
                     if let Some(first) = paths.first() {
+                        let url = server_dd.set_media(first.clone());
+                        let title = first
+                            .file_name()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("media")
+                            .to_string();
                         let _ = proxy_dd.send_event(AppEvent::FileSelected {
                             path: first.to_string_lossy().to_string(),
+                        });
+                        let _ = proxy_dd.send_event(AppEvent::MediaReady {
+                            url,
+                            is_audio: is_audio_only(first),
+                            title,
                         });
                     }
                 }
@@ -583,7 +850,15 @@ fn main() {
         match event {
             Event::NewEvents(StartCause::Init) => {}
             Event::UserEvent(app_ev) => {
-                eval_event(&webview, &app_ev);
+                if let AppEvent::Fullscreen { enabled } = app_ev {
+                    window.set_fullscreen(if enabled {
+                        Some(Fullscreen::Borderless(None))
+                    } else {
+                        None
+                    });
+                } else {
+                    eval_event(&webview, &app_ev);
+                }
             }
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,

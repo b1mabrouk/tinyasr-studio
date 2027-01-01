@@ -1,10 +1,27 @@
-use crate::media::{download_audio_from_url, extract_pcm_f32_16k};
+use crate::media::{download_media_from_url, extract_pcm_f32_16k};
 use crate::models::{detect_language, ensure_model_for_lang, ensure_vad};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExportMode {
+    Original,
+    Translated,
+    Bilingual,
+}
+
+impl ExportMode {
+    pub fn from_str_lossy(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "translated" | "tr" | "target" => Self::Translated,
+            "bilingual" | "both" | "dual" => Self::Bilingual,
+            _ => Self::Original,
+        }
+    }
+}
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct TranscribeParams {
@@ -15,6 +32,7 @@ pub struct TranscribeParams {
     pub threads: usize,
     pub hotwords: String,
     pub smart_merge: bool,
+    pub keep_video: bool,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -30,12 +48,15 @@ pub struct Cue {
     pub start: f32,
     pub end: f32,
     pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub translation: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
 pub struct TranscribeStats {
     pub title: String,
     pub source_path: Option<String>,
+    pub media_path: Option<String>,
     pub audio_duration_s: f64,
     pub load_time_s: f64,
     pub decode_time_s: f64,
@@ -133,6 +154,7 @@ pub fn segment_words_into_cues(words: &[WordItem], start_id: usize) -> Vec<Cue> 
                 start,
                 end,
                 text,
+                translation: None,
             });
             *next_id += 1;
         }
@@ -170,7 +192,6 @@ pub fn merge_short_cues(mut cues: Vec<Cue>) -> Vec<Cue> {
         return cues;
     }
 
-    // Clamp any minor overlaps first
     for i in 1..cues.len() {
         if cues[i].start < cues[i - 1].end {
             let new_prev_end = (cues[i].start - 0.01).max(cues[i - 1].start + 0.1);
@@ -229,6 +250,27 @@ pub fn merge_short_cues(mut cues: Vec<Cue>) -> Vec<Cue> {
     cues
 }
 
+fn cue_text_for_mode(c: &Cue, mode: ExportMode) -> String {
+    let tr = c.translation.as_deref().map(str::trim).unwrap_or("");
+    match mode {
+        ExportMode::Original => c.text.clone(),
+        ExportMode::Translated => {
+            if tr.is_empty() {
+                c.text.clone()
+            } else {
+                tr.to_string()
+            }
+        }
+        ExportMode::Bilingual => {
+            if tr.is_empty() {
+                c.text.clone()
+            } else {
+                format!("{tr}\n{}", c.text)
+            }
+        }
+    }
+}
+
 pub fn format_ts_srt(sec: f32) -> String {
     let ms = (sec.max(0.0) * 1000.0).round() as u64;
     let h = ms / 3_600_000;
@@ -247,7 +289,7 @@ pub fn format_ts_vtt(sec: f32) -> String {
     format!("{h:02}:{m:02}:{s:02}.{ms_rem:03}")
 }
 
-pub fn format_srt(cues: &[Cue]) -> String {
+pub fn format_srt_mode(cues: &[Cue], mode: ExportMode) -> String {
     let mut out = String::with_capacity(cues.len() * 64);
     for (i, c) in cues.iter().enumerate() {
         if i > 0 {
@@ -258,13 +300,13 @@ pub fn format_srt(cues: &[Cue]) -> String {
             c.id,
             format_ts_srt(c.start),
             format_ts_srt(c.end),
-            c.text
+            cue_text_for_mode(c, mode)
         ));
     }
     out
 }
 
-pub fn format_vtt(cues: &[Cue]) -> String {
+pub fn format_vtt_mode(cues: &[Cue], mode: ExportMode) -> String {
     let mut out = String::with_capacity(cues.len() * 64 + 16);
     out.push_str("WEBVTT\n\n");
     for (i, c) in cues.iter().enumerate() {
@@ -275,15 +317,15 @@ pub fn format_vtt(cues: &[Cue]) -> String {
             "{} --> {}\n{}\n",
             format_ts_vtt(c.start),
             format_ts_vtt(c.end),
-            c.text
+            cue_text_for_mode(c, mode)
         ));
     }
     out
 }
 
-pub fn format_txt(cues: &[Cue]) -> String {
+pub fn format_txt_mode(cues: &[Cue], mode: ExportMode) -> String {
     cues.iter()
-        .map(|c| c.text.as_str())
+        .map(|c| cue_text_for_mode(c, mode))
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -311,13 +353,14 @@ pub fn run_transcription(
     // 1. Obtain media file
     let (media_path, title, source_path): (PathBuf, String, Option<String>) = if params.mode == "url"
     {
-        let (dl, t) = download_audio_from_url(input, &temp_dir, cancel, &|pct, msg| {
-            on_event(WorkerEvent::Progress {
-                stage: "download".to_string(),
-                message: msg.to_string(),
-                percent: (pct * 0.25).clamp(1.0, 25.0),
-            });
-        })?;
+        let (dl, t) =
+            download_media_from_url(input, &temp_dir, params.keep_video, cancel, &|pct, msg| {
+                on_event(WorkerEvent::Progress {
+                    stage: "download".to_string(),
+                    message: msg.to_string(),
+                    percent: (pct * 0.25).clamp(1.0, 25.0),
+                });
+            })?;
         (dl, t, None)
     } else {
         let p = PathBuf::from(input);
@@ -512,13 +555,17 @@ pub fn run_transcription(
         all_cues = merge_short_cues(all_cues);
     }
 
-    if params.mode == "url" {
+    let playable_media_path = if params.mode == "url" && !params.keep_video {
         let _ = fs::remove_file(&media_path);
-    }
+        None
+    } else {
+        Some(media_path.to_string_lossy().to_string())
+    };
 
     let stats = TranscribeStats {
         title,
         source_path,
+        media_path: playable_media_path,
         audio_duration_s,
         load_time_s,
         decode_time_s,
@@ -553,11 +600,11 @@ mod tests {
     #[test]
     fn test_merge_short_cues_and_overlap() {
         let raw = vec![
-            Cue { id: 1, start: 1.0, end: 1.3, text: "He".to_string() },
-            Cue { id: 2, start: 1.32, end: 1.62, text: "must".to_string() },
-            Cue { id: 3, start: 1.65, end: 2.8, text: "know the truth.".to_string() },
-            Cue { id: 4, start: 3.0, end: 3.5, text: "Wait.".to_string() },
-            Cue { id: 5, start: 3.4, end: 4.5, text: "Stop right there!".to_string() },
+            Cue { id: 1, start: 1.0, end: 1.3, text: "He".to_string(), translation: None },
+            Cue { id: 2, start: 1.32, end: 1.62, text: "must".to_string(), translation: None },
+            Cue { id: 3, start: 1.65, end: 2.8, text: "know the truth.".to_string(), translation: None },
+            Cue { id: 4, start: 3.0, end: 3.5, text: "Wait.".to_string(), translation: None },
+            Cue { id: 5, start: 3.4, end: 4.5, text: "Stop right there!".to_string(), translation: None },
         ];
         let merged = merge_short_cues(raw);
         assert_eq!(merged.len(), 3);
@@ -567,9 +614,21 @@ mod tests {
     }
 
     #[test]
-    fn test_vtt_header() {
-        let vtt = format_vtt(&[Cue { id: 1, start: 0.5, end: 1.5, text: "Hello".to_string() }]);
+    fn test_vtt_and_bilingual_export() {
+        let cues = vec![Cue {
+            id: 1,
+            start: 0.5,
+            end: 1.5,
+            text: "Hello".to_string(),
+            translation: Some("مرحباً".to_string()),
+        }];
+        let vtt = format_vtt_mode(&cues, ExportMode::Original);
         assert!(vtt.starts_with("WEBVTT\n\n"));
         assert!(vtt.contains("00:00:00.500 --> 00:00:01.500\nHello"));
+        let srt_bi = format_srt_mode(&cues, ExportMode::Bilingual);
+        assert!(srt_bi.contains("مرحباً\nHello"));
+        let srt_tr = format_srt_mode(&cues, ExportMode::Translated);
+        assert!(srt_tr.contains("مرحباً"));
+        assert!(!srt_tr.contains("Hello"));
     }
 }
