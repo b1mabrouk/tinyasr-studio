@@ -285,7 +285,7 @@
     color: #fff;
     line-height: 1.38;
     unicode-bidi: plaintext;
-    white-space: pre-wrap;
+    white-space: pre-line;
     text-shadow:
       0 2px 4px rgba(0,0,0,0.95),
       -1.5px -1.5px 0 #000,
@@ -398,7 +398,7 @@
         <svg viewBox="0 0 24 24"><rect x="3" y="9" width="2.4" height="6" rx="1.2"/><rect x="7.5" y="6" width="2.4" height="12" rx="1.2"/><rect x="12" y="3" width="2.4" height="18" rx="1.2"/><rect x="16.5" y="7" width="2.4" height="10" rx="1.2"/><rect x="20.5" y="9.5" width="2" height="5" rx="1"/></svg>
       </div>
       <div>
-        <h1>TinyASR Studio <span style="font-size:11px;font-weight:500;color:var(--accent)">v0.3.0</span></h1>
+        <h1>TinyASR Studio <span style="font-size:11px;font-weight:500;color:var(--accent)">v0.3.1</span></h1>
         <p id="subTitle">Offline speech-to-text + translation • Video Player • CPU-only</p>
       </div>
     </div>
@@ -584,6 +584,7 @@
             <button class="tab" id="vTabSrt" onclick="setView('srt')">SRT</button>
           </div>
           <input type="text" id="searchInput" class="search-input" placeholder="Search..." oninput="applyFilter()" />
+          <button class="btn" id="btnLoadSub" onclick="send({cmd:'pick_subtitle'})">Load SRT/VTT</button>
           <button class="btn hidden" id="btnTogglePlayer" onclick="togglePlayer()">Video</button>
         </div>
         <div class="export-btns">
@@ -605,6 +606,7 @@
         <div class="empty" id="emptyState">
           <div id="emptyTitle">No transcript yet</div>
           <div id="emptyHint" style="font-size:11.5px">Subtitles stream live and sync with the video player (including fullscreen).</div>
+          <button class="btn" id="btnEmptyLoadSub" style="margin-top:8px" onclick="send({cmd:'pick_subtitle'})">Upload Subtitle File (SRT / VTT)</button>
         </div>
 
         <table id="tableView" class="hidden">
@@ -638,7 +640,7 @@ const I18N = {
     downloadVideo: "Download video for playback (720p)",
     paste: "Paste",
     clear: "Clear",
-    dropLabel: "Drop a video or audio file here, or click to browse",
+    dropLabel: "Drop a video, audio, or SRT/VTT subtitle file here, or click to browse",
     lblLang: "Language",
     lblBeam: "Quality / Speed",
     beam4: "High accuracy (Beam 4)",
@@ -669,6 +671,10 @@ const I18N = {
     vTabTable: "Timeline", vTabText: "Text", vTabSrt: "SRT",
     searchPh: "Search...",
     btnCopy: "Copy", openSe: "Subtitle Edit", openSrt: "Open SRT",
+    btnLoadSub: "Load SRT/VTT",
+    btnEmptyLoadSub: "Upload Subtitle File (SRT / VTT)",
+    subLoadedToast: (n, name, lang) => `Loaded ${n} cues from ${name} (${lang})`,
+    subLoadedStatus: (name, lang, n) => `Loaded ${name} • ${lang} • ${n} cues`,
     emptyTitle: "No transcript yet",
     emptyHint: "Subtitles stream live and sync with the video player (including fullscreen).",
     thTime: "Time", thText: "Original (click to edit)", thTr: "Translation (click to edit)",
@@ -697,7 +703,7 @@ const I18N = {
     downloadVideo: "تحميل الفيديو للمشاهدة داخل التطبيق (720p)",
     paste: "لصق",
     clear: "مسح",
-    dropLabel: "اسحب ملف الفيديو أو الصوت وأفلته هنا، أو اضغط للاختيار",
+    dropLabel: "اسحب ملف فيديو أو صوت أو ترجمة (SRT/VTT) وأفلته هنا، أو اضغط للاختيار",
     lblLang: "اللغة",
     lblBeam: "الدقة / السرعة",
     beam4: "دقة عالية (Beam 4)",
@@ -728,6 +734,10 @@ const I18N = {
     vTabTable: "الجدول", vTabText: "النص", vTabSrt: "SRT",
     searchPh: "ابحث...",
     btnCopy: "نسخ", openSe: "Subtitle Edit", openSrt: "فتح SRT",
+    btnLoadSub: "رفع ترجمة",
+    btnEmptyLoadSub: "رفع ملف ترجمة (SRT / VTT)",
+    subLoadedToast: (n, name, lang) => `تم رفع ${n} سطراً من ${name} (${lang})`,
+    subLoadedStatus: (name, lang, n) => `تم تحميل ${name} • ${lang} • ${n} سطراً`,
     emptyTitle: "لا توجد نتائج بعد",
     emptyHint: "ستظهر الأسطر لحظياً وتتزامن مباشرة مع الفيديو حتى في وضع ملء الشاشة.",
     thTime: "التوقيت", thText: "الأصلي (اضغط للتعديل)", thTr: "الترجمة (اضغط للتعديل)",
@@ -816,7 +826,8 @@ function setUiLang(lang, skipSave) {
     lblAiBaseUrl: d.lblAiBaseUrl, lblAiContext: d.lblAiContext,
     kDur: d.kDur, kLoad: d.kLoad, kDecode: d.kDecode, kRtf: d.kRtf, kCues: d.kCues, kWords: d.kWords,
     vTabTable: d.vTabTable, vTabText: d.vTabText, vTabSrt: d.vTabSrt,
-    btnCopy: d.btnCopy, emptyTitle: d.emptyTitle, emptyHint: d.emptyHint,
+    btnCopy: d.btnCopy, btnLoadSub: d.btnLoadSub, btnEmptyLoadSub: d.btnEmptyLoadSub,
+    emptyTitle: d.emptyTitle, emptyHint: d.emptyHint,
     thTime: d.thTime, thText: d.thText, thTr: d.thTr,
   };
   for (const [id, val] of Object.entries(map)) {
@@ -1184,13 +1195,15 @@ function startTranscription() {
 function startTranslation() {
   if (!cues.length) return;
   const target = document.getElementById("trLangSelect").value || "ar";
+  const selectedSrc = document.getElementById("langSelect").value;
+  const source_lang = selectedSrc && selectedSrc !== "auto" ? selectedSrc : null;
   persistConfig();
   document.getElementById("btnTranslate").disabled = true;
   document.getElementById("btnCancel").classList.remove("hidden");
   const st = document.getElementById("trStatus");
   st.className = "tr-status";
   st.textContent = "...";
-  send({ cmd: "translate", target_lang: target, ...getTranslatePayload() });
+  send({ cmd: "translate", target_lang: target, source_lang, ...getTranslatePayload() });
 }
 
 function exportFile(format) {
@@ -1443,6 +1456,27 @@ window.__onRustEvent = function(ev) {
       const pEl = document.getElementById("selectedFilePath");
       pEl.textContent = ev.path;
       pEl.classList.remove("hidden");
+      break;
+    }
+    case "subtitle_loaded": {
+      setRunning(false);
+      activeCueId = -1;
+      const s = ev.stats;
+      renderAllCues(ev.cues || []);
+      document.getElementById("stDur").textContent = fmtDur(s.audio_duration_s);
+      document.getElementById("stLoad").textContent = "—";
+      document.getElementById("stDecode").textContent = "—";
+      document.getElementById("stRtf").textContent = "—";
+      document.getElementById("stCues").textContent = String(s.cues_count);
+      document.getElementById("stWords").textContent = String(s.words_count);
+      document.getElementById("langHint").textContent = (s.detected_lang || "").toUpperCase();
+      document.getElementById("trStatus").textContent = "";
+      document.getElementById("trStatus").className = "tr-status";
+      document.getElementById("exportVariant").value = "original";
+      setExportsEnabled(cues.length > 0);
+      setStatus(t().subLoadedStatus(ev.filename || s.title, (s.detected_lang || "").toUpperCase(), s.cues_count), 100, "ok");
+      updateSubtitleOverlay();
+      toast(t().subLoadedToast(s.cues_count, ev.filename || s.title, (s.detected_lang || "").toUpperCase()));
       break;
     }
     case "media_ready": {

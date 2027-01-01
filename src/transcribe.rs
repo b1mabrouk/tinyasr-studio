@@ -337,6 +337,326 @@ pub fn write_utf8_bom(path: &Path, content: &str) -> Result<(), String> {
     fs::write(path, bytes).map_err(|e| format!("Failed to write {}: {e}", path.display()))
 }
 
+pub fn is_subtitle_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(|s| s.to_str())
+        .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "srt" | "vtt"))
+}
+
+pub fn parse_timestamp_secs(token: &str) -> Option<f32> {
+    let first = token.split_whitespace().next()?.trim();
+    if first.is_empty() {
+        return None;
+    }
+    let norm = first.replace(',', ".");
+    let parts: Vec<&str> = norm.split(':').collect();
+    match parts.as_slice() {
+        [hh, mm, ss] => {
+            let h: f32 = hh.parse().ok()?;
+            let m: f32 = mm.parse().ok()?;
+            let s: f32 = ss.parse().ok()?;
+            if m >= 60.0 || s >= 60.0 || h < 0.0 || m < 0.0 || s < 0.0 {
+                return None;
+            }
+            Some(h * 3600.0 + m * 60.0 + s)
+        }
+        [mm, ss] => {
+            let m: f32 = mm.parse().ok()?;
+            let s: f32 = ss.parse().ok()?;
+            if s >= 60.0 || m < 0.0 || s < 0.0 {
+                return None;
+            }
+            Some(m * 60.0 + s)
+        }
+        _ => None,
+    }
+}
+
+fn strip_basic_subtitle_tags(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let chars: Vec<char> = line.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let ch = chars[i];
+        // Strip ASS override tags like {\an8}
+        if ch == '{' {
+            if let Some(end_off) = chars[i + 1..].iter().position(|&c| c == '}') {
+                let inner: String = chars[i + 1..i + 1 + end_off].iter().collect();
+                if inner.starts_with('\\') {
+                    i += end_off + 2;
+                    continue;
+                }
+            }
+        }
+        // Strip common HTML/WebVTT formatting tags
+        if ch == '<' {
+            if let Some(end_off) = chars[i + 1..].iter().position(|&c| c == '>') {
+                let raw_tag: String = chars[i + 1..i + 1 + end_off].iter().collect();
+                let tag = raw_tag.trim().trim_start_matches('/').to_ascii_lowercase();
+                let name = tag.split_whitespace().next().unwrap_or("");
+                let name = name.split('.').next().unwrap_or("");
+                if matches!(name, "i" | "b" | "u" | "font" | "c" | "v" | "lang") {
+                    i += end_off + 2;
+                    continue;
+                }
+            }
+        }
+        out.push(ch);
+        i += 1;
+    }
+    out
+}
+
+pub fn parse_subtitle_content(raw: &str) -> Result<Vec<Cue>, String> {
+    let normalized = raw
+        .trim_start_matches('\u{FEFF}')
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
+    let lines: Vec<&str> = normalized.split('\n').collect();
+    let mut cues: Vec<Cue> = Vec::new();
+    let mut i = 0usize;
+
+    while i < lines.len() {
+        let line = lines[i].trim();
+        if line.is_empty() {
+            i += 1;
+            continue;
+        }
+        // Skip WebVTT header / metadata blocks
+        if line.starts_with("WEBVTT")
+            || line.starts_with("NOTE")
+            || line == "STYLE"
+            || line == "REGION"
+        {
+            i += 1;
+            while i < lines.len() && !lines[i].trim().is_empty() {
+                i += 1;
+            }
+            continue;
+        }
+        // Skip numeric cue index lines when followed by a timing line
+        if line.chars().all(|c| c.is_ascii_digit())
+            && i + 1 < lines.len()
+            && lines[i + 1].contains("-->")
+        {
+            i += 1;
+            continue;
+        }
+        if let Some((left, right)) = line.split_once("-->") {
+            let (Some(start), Some(raw_end)) =
+                (parse_timestamp_secs(left), parse_timestamp_secs(right))
+            else {
+                i += 1;
+                continue;
+            };
+            let end = raw_end.max(start + 0.05);
+            i += 1;
+            let mut text_lines: Vec<String> = Vec::new();
+            while i < lines.len() {
+                let tline = lines[i].trim();
+                if tline.is_empty() || tline.contains("-->") {
+                    break;
+                }
+                // Stop before a numeric index line belonging to the next cue (malformed SRT without blank line)
+                if tline.chars().all(|c| c.is_ascii_digit())
+                    && i + 1 < lines.len()
+                    && lines[i + 1].contains("-->")
+                {
+                    break;
+                }
+                let cleaned = strip_basic_subtitle_tags(tline).trim().to_string();
+                if !cleaned.is_empty() {
+                    text_lines.push(cleaned);
+                }
+                i += 1;
+            }
+            let text = text_lines.join("\n");
+            if !text.is_empty() {
+                cues.push(Cue {
+                    id: cues.len() + 1,
+                    start,
+                    end,
+                    text,
+                    translation: None,
+                });
+            }
+        } else {
+            i += 1;
+        }
+    }
+
+    if cues.is_empty() {
+        return Err("No valid subtitle cues found in file.".to_string());
+    }
+    Ok(cues)
+}
+
+pub fn detect_text_language(cues: &[Cue]) -> String {
+    let mut arabic = 0usize;
+    let mut persian_hint = 0usize;
+    let mut cyrillic = 0usize;
+    let mut ukrainian_hint = 0usize;
+    let mut greek = 0usize;
+    let mut hebrew = 0usize;
+    let mut hangul = 0usize;
+    let mut kana = 0usize;
+    let mut cjk = 0usize;
+
+    let mut sample = String::new();
+    for cue in cues.iter().take(60) {
+        sample.push_str(&cue.text);
+        sample.push(' ');
+        for ch in cue.text.chars() {
+            match ch {
+                '\u{0600}'..='\u{06FF}' | '\u{FB50}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFF}' => {
+                    arabic += 1;
+                    if matches!(ch, 'پ' | 'چ' | 'ژ' | 'گ') {
+                        persian_hint += 1;
+                    }
+                }
+                '\u{0400}'..='\u{04FF}' => {
+                    cyrillic += 1;
+                    if matches!(ch, 'ї' | 'Ї' | 'є' | 'Є' | 'ґ' | 'Ґ') {
+                        ukrainian_hint += 1;
+                    }
+                }
+                '\u{0370}'..='\u{03FF}' => greek += 1,
+                '\u{0590}'..='\u{05FF}' => hebrew += 1,
+                '\u{AC00}'..='\u{D7AF}' => hangul += 1,
+                '\u{3040}'..='\u{30FF}' => kana += 1,
+                '\u{4E00}'..='\u{9FFF}' => cjk += 1,
+                _ => {}
+            }
+        }
+    }
+
+    if arabic >= 5 {
+        return if persian_hint >= 2 { "fa" } else { "ar" }.to_string();
+    }
+    if cyrillic >= 5 {
+        return if ukrainian_hint >= 2 { "uk" } else { "ru" }.to_string();
+    }
+    if greek >= 5 {
+        return "el".to_string();
+    }
+    if hebrew >= 5 {
+        return "he".to_string();
+    }
+    if hangul >= 4 {
+        return "ko".to_string();
+    }
+    if kana >= 4 {
+        return "ja".to_string();
+    }
+    if cjk >= 4 {
+        return "zh".to_string();
+    }
+
+    let mut tr_score = 0usize;
+    let mut fr_score = 0usize;
+    let mut de_score = 0usize;
+    let mut es_score = 0usize;
+
+    for ch in sample.chars() {
+        match ch {
+            'ğ' | 'Ğ' | 'ş' | 'Ş' | 'ı' | 'İ' => tr_score += 4,
+            'ç' | 'Ç' => {
+                tr_score += 1;
+                fr_score += 1;
+            }
+            'ö' | 'Ö' | 'ü' | 'Ü' => {
+                tr_score += 1;
+                de_score += 1;
+            }
+            'é' | 'É' => {
+                fr_score += 1;
+                es_score += 1;
+            }
+            'è' | 'È' | 'ê' | 'Ê' | 'à' | 'À' | 'ù' | 'Ù' | 'œ' | 'Œ' => fr_score += 2,
+            'ß' => de_score += 4,
+            'ä' | 'Ä' => de_score += 2,
+            'ñ' | 'Ñ' | '¿' | '¡' => es_score += 4,
+            'á' | 'Á' | 'í' | 'Í' | 'ó' | 'Ó' | 'ú' | 'Ú' => es_score += 1,
+            _ => {}
+        }
+    }
+
+    for word in sample
+        .split(|c: char| !c.is_alphabetic())
+        .filter(|w| !w.is_empty())
+    {
+        let lw = word.to_lowercase();
+        match lw.as_str() {
+            "bir" | "ve" | "bu" | "için" | "değil" | "ama" | "ben" | "sen" | "var" | "yok"
+            | "mi" | "mı" | "değilsin" => tr_score += 2,
+            "les" | "des" | "est" | "pour" | "pas" | "dans" | "une" => fr_score += 2,
+            "der" | "die" | "das" | "und" | "nicht" | "ich" | "ein" => de_score += 2,
+            "que" | "los" | "las" | "por" | "para" | "una" | "con" => es_score += 2,
+            _ => {}
+        }
+    }
+
+    let scores = [
+        ("tr", tr_score),
+        ("fr", fr_score),
+        ("de", de_score),
+        ("es", es_score),
+    ];
+    let (best_lang, best_score) = scores
+        .into_iter()
+        .max_by_key(|&(_, s)| s)
+        .unwrap_or(("en", 0));
+    if best_score >= 4 {
+        best_lang.to_string()
+    } else {
+        "en".to_string()
+    }
+}
+
+pub fn load_subtitle_file(path: &Path) -> Result<TranscribeOutput, String> {
+    if !path.is_file() {
+        return Err(format!("Subtitle file not found: {}", path.display()));
+    }
+    let bytes = fs::read(path).map_err(|e| format!("Failed to read subtitle file: {e}"))?;
+    let raw = String::from_utf8(bytes)
+        .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
+    let cues = parse_subtitle_content(&raw)?;
+    let words_count: usize = cues.iter().map(|c| c.text.split_whitespace().count()).sum();
+    let audio_duration_s = cues
+        .iter()
+        .map(|c| c.end)
+        .fold(0.0f32, f32::max) as f64;
+    let detected_lang = detect_text_language(&cues);
+    let title = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("subtitle")
+        .to_string();
+
+    let stats = TranscribeStats {
+        title,
+        source_path: Some(path.to_string_lossy().to_string()),
+        media_path: None,
+        audio_duration_s,
+        load_time_s: 0.0,
+        decode_time_s: 0.0,
+        realtime_factor: 0.0,
+        detected_lang,
+        detected_prob: None,
+        cues_count: cues.len(),
+        words_count,
+        threads: 0,
+        beam: 0,
+        smart_merge: false,
+    };
+
+    Ok(TranscribeOutput {
+        stats,
+        cues,
+        words: Vec::new(),
+    })
+}
+
 pub fn run_transcription(
     params: &TranscribeParams,
     models_dir: &Path,
@@ -630,5 +950,32 @@ mod tests {
         let srt_tr = format_srt_mode(&cues, ExportMode::Translated);
         assert!(srt_tr.contains("مرحباً"));
         assert!(!srt_tr.contains("Hello"));
+    }
+
+    #[test]
+    fn test_parse_srt_and_vtt() {
+        let srt = "\u{FEFF}1\r\n00:00:01,500 --> 00:00:03,200\r\n<i>İlk satır</i>\r\n{\\an8}İkinci satır\r\n\r\n2\r\n00:00:04,000 --> 00:00:06,100\r\nBitti.\r\n";
+        let cues = parse_subtitle_content(srt).expect("valid srt");
+        assert_eq!(cues.len(), 2);
+        assert_eq!(cues[0].id, 1);
+        assert!((cues[0].start - 1.5).abs() < 0.01);
+        assert_eq!(cues[0].text, "İlk satır\nİkinci satır");
+        assert_eq!(cues[1].text, "Bitti.");
+
+        let vtt = "WEBVTT\n\nNOTE ignore this comment\n\n01:02.500 --> 01:05.000 align:start position:10%\n<v Speaker>Hello world!\n\n01:06.000 --> 01:08.250\nSecond line.\n";
+        let vcues = parse_subtitle_content(vtt).expect("valid vtt");
+        assert_eq!(vcues.len(), 2);
+        assert!((vcues[0].start - 62.5).abs() < 0.01);
+        assert_eq!(vcues[0].text, "Hello world!");
+        assert_eq!(vcues[1].text, "Second line.");
+    }
+
+    #[test]
+    fn test_detect_text_language() {
+        let mk = |t: &str| vec![Cue { id: 1, start: 0.0, end: 2.0, text: t.to_string(), translation: None }];
+        assert_eq!(detect_text_language(&mk("Ölmeden önce canını alayım diye yalvaracaksın, değil mi?")), "tr");
+        assert_eq!(detect_text_language(&mk("مرحباً بكم في هذا الفيديو الجديد")), "ar");
+        assert_eq!(detect_text_language(&mk("Bonjour, c'est une très bonne journée pour les tests.")), "fr");
+        assert_eq!(detect_text_language(&mk("Hello everyone, welcome back to the channel.")), "en");
     }
 }

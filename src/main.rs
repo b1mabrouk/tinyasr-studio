@@ -26,8 +26,9 @@ use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::window::{Fullscreen, Icon, WindowBuilder};
 use transcribe::{
-    format_srt_mode, format_txt_mode, format_vtt_mode, run_transcription, write_utf8_bom, Cue,
-    ExportMode, TranscribeOutput, TranscribeParams, TranscribeStats, WorkerEvent,
+    format_srt_mode, format_txt_mode, format_vtt_mode, is_subtitle_file, load_subtitle_file,
+    run_transcription, write_utf8_bom, Cue, ExportMode, TranscribeOutput, TranscribeParams,
+    TranscribeStats, WorkerEvent,
 };
 use translate::{translate_catalog, translate_cues, TranslateLangItem, TranslateOptions};
 use wry::{DragDropEvent, WebContext, WebViewBuilder};
@@ -65,6 +66,10 @@ enum IpcCmd {
     },
     #[serde(rename = "pick_file")]
     PickFile,
+    #[serde(rename = "pick_subtitle")]
+    PickSubtitle,
+    #[serde(rename = "load_subtitle")]
+    LoadSubtitle { path: String },
     #[serde(rename = "load_media")]
     LoadMedia { path: String },
     #[serde(rename = "start")]
@@ -95,6 +100,8 @@ enum IpcCmd {
     #[serde(rename = "translate")]
     Translate {
         target_lang: String,
+        #[serde(default)]
+        source_lang: Option<String>,
         #[serde(default)]
         translate_engine: String,
         #[serde(default)]
@@ -145,6 +152,12 @@ enum AppEvent {
     },
     #[serde(rename = "file_selected")]
     FileSelected { path: String },
+    #[serde(rename = "subtitle_loaded")]
+    SubtitleLoaded {
+        stats: TranscribeStats,
+        cues: Vec<Cue>,
+        filename: String,
+    },
     #[serde(rename = "media_ready")]
     MediaReady {
         url: String,
@@ -209,8 +222,41 @@ fn eval_event(webview: &wry::WebView, ev: &AppEvent) {
     }
 }
 
+fn handle_subtitle_import(
+    path: PathBuf,
+    output_arc: &Arc<Mutex<Option<TranscribeOutput>>>,
+    proxy: &tao::event_loop::EventLoopProxy<AppEvent>,
+) {
+    match load_subtitle_file(&path) {
+        Ok(mut out) => {
+            if let Ok(mut guard) = output_arc.lock() {
+                if let Some(ref prev) = *guard {
+                    if prev.stats.media_path.is_some() {
+                        out.stats.media_path = prev.stats.media_path.clone();
+                    }
+                }
+                *guard = Some(out.clone());
+            }
+            let filename = path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("subtitle")
+                .to_string();
+            let _ = proxy.send_event(AppEvent::SubtitleLoaded {
+                stats: out.stats,
+                cues: out.cues,
+                filename,
+            });
+        }
+        Err(message) => {
+            let _ = proxy.send_event(AppEvent::Error { message });
+        }
+    }
+}
+
 fn spawn_translation_job(
     opts: TranslateOptions,
+    source_lang_override: Option<String>,
     cancel: Arc<AtomicBool>,
     output_arc: Arc<Mutex<Option<TranscribeOutput>>>,
     proxy: tao::event_loop::EventLoopProxy<AppEvent>,
@@ -220,12 +266,18 @@ fn spawn_translation_job(
             .lock()
             .ok()
             .and_then(|g| g.as_ref().map(|o| (o.cues.clone(), o.stats.detected_lang.clone())));
-        let Some((cues, src_lang)) = snapshot else {
+        let Some((cues, detected_lang)) = snapshot else {
             let _ = proxy.send_event(AppEvent::TranslateError {
                 message: "No transcript available to translate.".to_string(),
             });
             return;
         };
+        let src_lang = source_lang_override
+            .filter(|s| {
+                let t = s.trim();
+                !t.is_empty() && !t.eq_ignore_ascii_case("auto")
+            })
+            .unwrap_or(detected_lang);
         if cues.is_empty() {
             let _ = proxy.send_event(AppEvent::TranslateError {
                 message: "Transcript is empty.".to_string(),
@@ -411,19 +463,27 @@ fn run_cli(args: &[String]) -> Result<(), String> {
     } else {
         "file".to_string()
     };
-    let mdir = custom_models_dir.unwrap_or_else(models_dir);
-    let params = TranscribeParams {
-        mode,
-        input,
-        lang,
-        beam,
-        threads,
-        hotwords,
-        smart_merge,
-        keep_video,
-    };
     let cancel = AtomicBool::new(false);
-    let mut output = run_transcription(&params, &mdir, &cancel, |_| {})?;
+    let mut output = if mode == "file" && is_subtitle_file(std::path::Path::new(&input)) {
+        let mut loaded = load_subtitle_file(std::path::Path::new(&input))?;
+        if !lang.trim().is_empty() && !lang.trim().eq_ignore_ascii_case("auto") {
+            loaded.stats.detected_lang = lang.trim().to_string();
+        }
+        loaded
+    } else {
+        let mdir = custom_models_dir.unwrap_or_else(models_dir);
+        let params = TranscribeParams {
+            mode,
+            input,
+            lang,
+            beam,
+            threads,
+            hotwords,
+            smart_merge,
+            keep_video,
+        };
+        run_transcription(&params, &mdir, &cancel, |_| {})?
+    };
 
     let mut route_used: Option<String> = None;
     if let Some(trg) = translate_to.as_deref() {
@@ -536,6 +596,7 @@ fn main() {
     let server_ipc = media_server.clone();
     let proxy_dd = proxy.clone();
     let server_dd = media_server.clone();
+    let output_dd = last_output.clone();
 
     let mut web_context = WebContext::new(Some(webview_data_dir()));
 
@@ -638,6 +699,24 @@ fn main() {
                             });
                         }
                     });
+                }
+                IpcCmd::PickSubtitle => {
+                    let p = proxy_ipc.clone();
+                    let out_arc = output_ipc.clone();
+                    thread::spawn(move || {
+                        let picked = rfd::FileDialog::new()
+                            .set_title("Select Subtitle File (SRT / VTT)")
+                            .add_filter("Subtitles", &["srt", "vtt"])
+                            .add_filter("All Files", &["*"])
+                            .pick_file();
+                        if let Some(path) = picked {
+                            handle_subtitle_import(path, &out_arc, &p);
+                        }
+                    });
+                }
+                IpcCmd::LoadSubtitle { path } => {
+                    let pb = PathBuf::from(&path);
+                    handle_subtitle_import(pb, &output_ipc, &proxy_ipc);
                 }
                 IpcCmd::LoadMedia { path } => {
                     let pb = PathBuf::from(&path);
@@ -771,7 +850,7 @@ fn main() {
                                         ai_api_key,
                                         ai_context,
                                     };
-                                    spawn_translation_job(opts, cancel_w, output_w, p);
+                                    spawn_translation_job(opts, None, cancel_w, output_w, p);
                                 }
                             }
                             Err(msg) => {
@@ -782,6 +861,7 @@ fn main() {
                 }
                 IpcCmd::Translate {
                     target_lang,
+                    source_lang,
                     translate_engine,
                     ai_provider,
                     ai_base_url,
@@ -809,6 +889,7 @@ fn main() {
                     };
                     spawn_translation_job(
                         opts,
+                        source_lang,
                         cancel_ipc.clone(),
                         output_ipc.clone(),
                         proxy_ipc.clone(),
@@ -955,21 +1036,29 @@ fn main() {
                 }
                 DragDropEvent::Drop { paths, .. } => {
                     let _ = proxy_dd.send_event(AppEvent::DragHover { active: false });
-                    if let Some(first) = paths.first() {
-                        let url = server_dd.set_media(first.clone());
-                        let title = first
-                            .file_name()
-                            .and_then(|s| s.to_str())
-                            .unwrap_or("media")
-                            .to_string();
-                        let _ = proxy_dd.send_event(AppEvent::FileSelected {
-                            path: first.to_string_lossy().to_string(),
-                        });
-                        let _ = proxy_dd.send_event(AppEvent::MediaReady {
-                            url,
-                            is_audio: is_audio_only(first),
-                            title,
-                        });
+                    let mut loaded_media = false;
+                    let mut loaded_sub = false;
+                    for p in &paths {
+                        if !loaded_sub && is_subtitle_file(p) {
+                            handle_subtitle_import(p.clone(), &output_dd, &proxy_dd);
+                            loaded_sub = true;
+                        } else if !loaded_media && !is_subtitle_file(p) {
+                            let url = server_dd.set_media(p.clone());
+                            let title = p
+                                .file_name()
+                                .and_then(|s| s.to_str())
+                                .unwrap_or("media")
+                                .to_string();
+                            let _ = proxy_dd.send_event(AppEvent::FileSelected {
+                                path: p.to_string_lossy().to_string(),
+                            });
+                            let _ = proxy_dd.send_event(AppEvent::MediaReady {
+                                url,
+                                is_audio: is_audio_only(p),
+                                title,
+                            });
+                            loaded_media = true;
+                        }
                     }
                 }
                 _ => {}
