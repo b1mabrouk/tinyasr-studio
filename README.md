@@ -12,6 +12,13 @@ Powered by [**tinyasr**](https://github.com/dkaraush/tinyasr) (INT4 Zipformer, ~
 
 ---
 
+## What's New in v0.3.1
+
+- **Upload / Import Existing Subtitles (`.srt` & `.vtt`)** — Load any `.srt` or `.vtt` file via the **Load SRT/VTT** button, empty-state button, or **drag & drop** (drop a subtitle file alone or together with a video in one gesture). Automatically detects subtitle language, strips basic HTML/ASS tags, syncs live over the embedded video player (including borderless fullscreen), lets you edit lines inline, translate with any of the 3 engines, and re-export.
+- **CLI Subtitle Translation** — Pass an `.srt` or `.vtt` file straight to `--cli` to skip ASR and translate/convert directly.
+
+---
+
 ## What's New in v0.3.0
 
 - **3 Translation Engines (Dropdown Selector)**:
@@ -125,6 +132,9 @@ tinyasr-studio --cli video.mp4 --lang tr --translate ar --translate-engine ai \
   --ai-provider ollama --ai-model qwen2.5:7b \
   --ai-context "Drama dialogue, natural Arabic" --variant bilingual --out video.vtt
 
+# Translate an existing SRT/VTT subtitle file directly (skips ASR)
+tinyasr-studio --cli input.tr.srt --lang auto --translate ar --translate-engine google --variant translated --out output.ar.srt
+
 # Export bilingual WebVTT from a YouTube URL
 tinyasr-studio --cli "https://www.youtube.com/watch?v=VIDEO_ID" \
   --lang en --translate ar --variant bilingual --out video.vtt
@@ -134,8 +144,9 @@ tinyasr-studio --cli "https://www.youtube.com/watch?v=VIDEO_ID" \
 
 ## العربية (نظرة سريعة)
 
-**TinyASR Studio v0.3.0** تطبيق سطح مكتب مفتوح المصدر بلغة **Rust** يجمع في برنامج واحد خفيف (بدون GPU):
+**TinyASR Studio v0.3.1** تطبيق سطح مكتب مفتوح المصدر بلغة **Rust** يجمع في برنامج واحد خفيف (بدون GPU):
 - **تفريغ صوتي أوفلاين فائق السرعة** لأكثر من 70 لغة عبر `tinyasr` (~30 MB لكل نموذج).
+- **رفع واستيراد ملفات الترجمة (`.srt` / `.vtt`)** عبر زر «رفع ترجمة» أو السحب والإفلات (مع الفيديو معاً أو منفرداً)، مع كشف تلقائي للغة وعرضها فوق الفيديو وملء الشاشة وتعديلها وترجمتها وإعادة تصديرها.
 - **3 محركات ترجمة مدمجة**:
   1. **Google Translate مباشر (مجاني وبدون مفتاح API)** مع تجميع الجمل لتحسين الترجمة التركية والعربية.
   2. **ذكاء اصطناعي AI / LLM** يدعم **Gemini / OpenAI / DeepSeek / Groq** وأيضاً **Ollama وLM Studio أوفلاين محلياً** مع سياق متتابع وقاموس أسماء.
