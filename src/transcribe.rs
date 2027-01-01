@@ -35,14 +35,16 @@ pub struct TranscribeParams {
     pub keep_video: bool,
 }
 
-#[derive(Clone, Debug, Serialize, PartialEq)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct WordItem {
     pub word: String,
     pub start: f32,
     pub end: f32,
 }
 
-#[derive(Clone, Debug, Serialize, PartialEq)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct Cue {
     pub id: usize,
     pub start: f32,
@@ -52,7 +54,8 @@ pub struct Cue {
     pub translation: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct TranscribeStats {
     pub title: String,
     pub source_path: Option<String>,
@@ -70,7 +73,8 @@ pub struct TranscribeStats {
     pub smart_merge: bool,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct TranscribeOutput {
     pub stats: TranscribeStats,
     pub cues: Vec<Cue>,

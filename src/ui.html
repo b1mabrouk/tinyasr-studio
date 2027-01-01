@@ -617,9 +617,13 @@
   }
   .drawer-sec-title { font-size: 11.5px; font-weight: 700; color: var(--sky); letter-spacing: 0.02em; }
   .drawer-grid-2 { display: grid; grid-template-columns: 1.3fr 0.7fr; gap: 8px; }
-  .field { display: flex; flex-direction: column; gap: 4px; }
+  .drawer-grid-2 > * { min-width: 0; }
+  .drawer-grid-eq { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .drawer-grid-eq > * { min-width: 0; }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   .field label { font-size: 11px; color: var(--muted); font-weight: 500; }
-  .field select, .field input { width: 100%; }
+  .field select, .field input[type="text"], .field input[type="password"] { width: 100%; min-width: 0; }
+  .field .chk-label input { width: 30px !important; flex-shrink: 0; }
   .key-wrap { display: flex; gap: 6px; }
   .key-wrap input { flex: 1; min-width: 0; }
   .env-row { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -632,6 +636,70 @@
   .badge.miss { color: #fecdd3; border-color: rgba(251, 113, 133, 0.35); background: rgba(251, 113, 133, 0.12); }
 
   .hidden { display: none !important; }
+
+  /* Projects & Burn-in Drawer Components */
+  .proj-search { width: 100%; border-radius: 999px !important; padding: 7px 13px !important; }
+  .proj-list { display: flex; flex-direction: column; gap: 8px; }
+  .proj-card {
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 13px; padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 6px;
+    cursor: pointer; transition: all 0.16s ease;
+  }
+  .proj-card:hover { background: rgba(255, 255, 255, 0.065); border-color: rgba(56, 189, 248, 0.35); }
+  .proj-card.active {
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(99, 102, 241, 0.14));
+    border-color: rgba(56, 189, 248, 0.55);
+  }
+  .proj-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .proj-name { font-size: 13px; font-weight: 700; color: #f8fafc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .proj-meta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .proj-pill {
+    font-size: 10.5px; padding: 1px 7px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07); color: var(--text-soft); border: 1px solid rgba(255, 255, 255, 0.09);
+  }
+  .proj-pill.lang { color: var(--sky); border-color: rgba(56, 189, 248, 0.30); background: rgba(56, 189, 248, 0.12); }
+  .proj-pill.tr { color: #d8b4fe; border-color: rgba(168, 85, 247, 0.32); background: rgba(168, 85, 247, 0.12); }
+  .proj-pill.vid { color: #a7f3d0; border-color: rgba(52, 211, 153, 0.30); background: rgba(52, 211, 153, 0.10); }
+  .proj-url { font-size: 11px; color: var(--muted); direction: ltr; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .proj-actions { display: flex; gap: 5px; align-items: center; justify-content: flex-end; }
+  .proj-empty { text-align: center; color: var(--muted); font-size: 12px; padding: 26px 12px; }
+  .proj-count-badge {
+    font-size: 10px; font-weight: 700; padding: 0 6px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.20); color: var(--sky);
+  }
+
+  .btn-burn {
+    background: linear-gradient(135deg, #f97316, #ec4899);
+    border: none; color: #fff; font-weight: 700;
+    box-shadow: 0 4px 16px rgba(236, 72, 153, 0.32);
+  }
+  .btn-burn:hover:not(:disabled) {
+    background: linear-gradient(135deg, #fb923c, #f472b6);
+    color: #fff; filter: brightness(1.06);
+  }
+  .color-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .color-field { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+  .color-field label { font-size: 10.5px; color: var(--muted); }
+  .color-field input[type="color"] {
+    width: 100%; height: 32px; border: 1px solid var(--border); border-radius: 9px;
+    background: rgba(7, 9, 19, 0.55); cursor: pointer; padding: 2px;
+  }
+  .range-row { display: flex; align-items: center; gap: 8px; }
+  .range-row input[type="range"] { flex: 1; accent-color: var(--sky); cursor: pointer; }
+  .range-val { font-size: 11px; color: var(--sky); font-variant-numeric: tabular-nums; min-width: 38px; text-align: end; direction: ltr; }
+  .burn-result {
+    background: rgba(52, 211, 153, 0.12);
+    border: 1px solid rgba(52, 211, 153, 0.38);
+    border-radius: 11px; padding: 9px 11px;
+    display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; color: #a7f3d0;
+  }
+  .burn-result-path { direction: ltr; text-align: left; word-break: break-all; font-family: Consolas, monospace; font-size: 10.5px; color: #dbeafe; }
+
+  .sub-overlay.align-top { top: 20px; bottom: auto !important; }
+  .sub-overlay.align-middle { top: 50%; bottom: auto !important; transform: translateY(-50%); }
+  .sub-overlay.align-bottom { top: auto; }
 
   .toast {
     position: fixed; bottom: 20px; inset-inline-end: 20px;
@@ -668,13 +736,22 @@
       <div>
         <div class="brand-title">
           <h1>TinyASR Studio</h1>
-          <span id="appVersion" class="ver-pill">v0.4.0</span>
+          <span id="appVersion" class="ver-pill">v0.5.0</span>
         </div>
         <p id="subTitle">Offline speech-to-text + translation • Video Player • CPU-only</p>
       </div>
     </div>
 
     <div class="header-actions">
+      <button id="btnProjects" class="chip-btn" onclick="openProjectsDrawer()">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span id="btnProjectsText">Projects</span>
+        <span id="projCountBadge" class="proj-count-badge hidden">0</span>
+      </button>
+      <button id="btnNewProject" class="chip-btn" onclick="createNewProject()">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span id="btnNewProjectText">New</span>
+      </button>
       <button id="badgeModels" class="chip-btn" onclick="send({cmd:'open_models_dir'})">
         <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
         <span id="badgeModelsText">Models</span>
@@ -858,6 +935,14 @@
           </div>
           <input type="text" id="searchInput" class="search-input" placeholder="Search..." oninput="applyFilter()" />
           <button class="btn btn-sm" id="btnLoadSub" onclick="send({cmd:'pick_subtitle'})">Load SRT/VTT</button>
+          <button class="btn btn-sm" id="btnSubStyle" onclick="openBurnDrawer()">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+            <span id="btnSubStyleText">Style</span>
+          </button>
+          <button class="btn btn-sm btn-burn" id="btnBurnVideo" onclick="openBurnDrawer()" disabled>
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+            <span id="btnBurnVideoText">Burn MP4</span>
+          </button>
           <button class="btn btn-sm hidden" id="btnTogglePlayer" onclick="togglePlayer()">Video</button>
         </div>
 
@@ -906,6 +991,151 @@
     </section>
   </div>
 </div>
+
+<!-- Frosted Slide-Over Projects Drawer -->
+<div id="projectsBackdrop" class="drawer-backdrop hidden" onclick="closeProjectsDrawer()"></div>
+<aside id="projectsDrawer" class="settings-drawer hidden">
+  <div class="drawer-head">
+    <h2>
+      <svg class="ico" viewBox="0 0 24 24" style="color:var(--sky)"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span id="projectsTitle">Saved Projects</span>
+    </h2>
+    <button class="btn btn-sm" onclick="closeProjectsDrawer()" id="btnCloseProjects">Done</button>
+  </div>
+  <div class="drawer-body">
+    <button class="btn btn-primary" style="width:100%" onclick="createNewProject(); closeProjectsDrawer();">
+      <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      <span id="btnNewProjectDrawerText">New Project</span>
+    </button>
+    <input type="text" id="projSearchInput" class="proj-search" placeholder="Search projects..." oninput="renderProjectsList()" />
+    <div id="projectsList" class="proj-list"></div>
+  </div>
+</aside>
+
+<!-- Frosted Slide-Over Subtitle Font & MP4 Burn-in Drawer -->
+<div id="burnBackdrop" class="drawer-backdrop hidden" onclick="closeBurnDrawer()"></div>
+<aside id="burnDrawer" class="settings-drawer hidden">
+  <div class="drawer-head">
+    <h2>
+      <svg class="ico" viewBox="0 0 24 24" style="color:#fb923c"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+      <span id="burnTitle">Subtitle Style & Burn MP4</span>
+    </h2>
+    <button class="btn btn-sm" onclick="closeBurnDrawer()" id="btnCloseBurn">Done</button>
+  </div>
+  <div class="drawer-body">
+    <div class="drawer-section">
+      <div class="drawer-sec-title" id="secSubFont">Font & Live Preview</div>
+      <div class="field">
+        <label id="lblFontFamily">Font Family</label>
+        <div class="key-wrap">
+          <select id="fontFamilySelect" onchange="onSubStyleChange()"></select>
+          <button type="button" class="btn btn-sm" id="btnImportFont" onclick="send({cmd:'import_font'})">+ .TTF</button>
+        </div>
+      </div>
+      <div class="field">
+        <label id="lblFontSize">Font Size</label>
+        <div class="range-row">
+          <input type="range" id="subFontSizeRange" min="14" max="48" step="1" value="24" oninput="onSubStyleChange()" />
+          <span class="range-val" id="subFontSizeVal">24px</span>
+        </div>
+      </div>
+      <div class="drawer-grid-eq">
+        <div class="field">
+          <label id="lblSubAlign">Position</label>
+          <select id="subAlignSelect" onchange="onSubStyleChange()">
+            <option value="bottom">Bottom</option>
+            <option value="middle">Middle</option>
+            <option value="top">Top</option>
+          </select>
+        </div>
+        <div class="field" style="justify-content:flex-end;">
+          <label class="chk-label" style="height:34px;overflow:hidden;">
+            <input type="checkbox" id="subBoldChk" checked onchange="onSubStyleChange()" />
+            <span id="lblSubBold">Bold</span>
+          </label>
+        </div>
+      </div>
+      <div class="color-row">
+        <div class="color-field">
+          <label id="lblPrimaryColor">Text</label>
+          <input type="color" id="subPrimaryColor" value="#FFFFFF" oninput="onSubStyleChange()" />
+        </div>
+        <div class="color-field">
+          <label id="lblSecondaryColor">Original</label>
+          <input type="color" id="subSecondaryColor" value="#FDE68A" oninput="onSubStyleChange()" />
+        </div>
+        <div class="color-field">
+          <label id="lblOutlineColor">Outline</label>
+          <input type="color" id="subOutlineColor" value="#000000" oninput="onSubStyleChange()" />
+        </div>
+      </div>
+      <div class="field">
+        <label id="lblBgOpacity">Box Opacity</label>
+        <div class="range-row">
+          <input type="range" id="subBgOpacityRange" min="0" max="1" step="0.05" value="0.62" oninput="onSubStyleChange()" />
+          <span class="range-val" id="subBgOpacityVal">62%</span>
+        </div>
+      </div>
+      <div class="field">
+        <label id="lblOutlineWidth">Outline Width</label>
+        <div class="range-row">
+          <input type="range" id="subOutlineWidthRange" min="0" max="5" step="0.2" value="2.2" oninput="onSubStyleChange()" />
+          <span class="range-val" id="subOutlineWidthVal">2.2</span>
+        </div>
+      </div>
+      <div class="field">
+        <label id="lblMarginBottom">Vertical Margin</label>
+        <div class="range-row">
+          <input type="range" id="subMarginRange" min="12" max="160" step="2" value="48" oninput="onSubStyleChange()" />
+          <span class="range-val" id="subMarginVal">48px</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="drawer-section">
+      <div class="drawer-sec-title" id="secBurnExport">Hardcode Subtitles into MP4</div>
+      <div class="field">
+        <label id="lblBurnVariant">Subtitle Track</label>
+        <select id="burnVariantSelect">
+          <option value="translated">Translated</option>
+          <option value="original">Original</option>
+          <option value="bilingual">Bilingual</option>
+        </select>
+      </div>
+      <div class="drawer-grid-eq">
+        <div class="field">
+          <label id="lblBurnCrf">Video Quality</label>
+          <select id="burnCrfSelect">
+            <option value="18">High (CRF 18)</option>
+            <option value="21" selected>Balanced (CRF 21)</option>
+            <option value="26">Smaller (CRF 26)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label id="lblBurnPreset">Speed</label>
+          <select id="burnPresetSelect">
+            <option value="veryfast">Very Fast</option>
+            <option value="fast" selected>Fast</option>
+            <option value="medium">Medium</option>
+          </select>
+        </div>
+      </div>
+      <div id="burnProgressWrap" class="hidden" style="display:flex;flex-direction:column;gap:5px;">
+        <div class="status-line"><span id="burnStatusMsg">Encoding...</span><span id="burnStatusPct">0%</span></div>
+        <div class="progress-bar"><div class="progress-fill" id="burnProgressFill"></div></div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-burn" style="flex:1;" id="btnStartBurn" onclick="startBurnVideo()">Burn & Save MP4</button>
+        <button class="btn btn-danger hidden" id="btnCancelBurn" onclick="send({cmd:'cancel_burn'})">Cancel</button>
+      </div>
+      <div id="burnResultBox" class="burn-result hidden">
+        <span id="burnResultLabel">Saved MP4 successfully!</span>
+        <span id="burnResultPath" class="burn-result-path"></span>
+        <button class="btn btn-sm btn-se" id="btnOpenBurnFolder" onclick="openBurnFolder()">Open Folder</button>
+      </div>
+    </div>
+  </div>
+</aside>
 
 <!-- Frosted Slide-Over Settings Drawer -->
 <div id="settingsBackdrop" class="drawer-backdrop hidden" onclick="closeSettingsDrawer()"></div>
@@ -1082,6 +1312,41 @@ const I18N = {
     updatingApp: "Downloading update...",
     upToDate: (v) => `You have the latest version (v${v})`,
     updateErr: (m) => `Update error: ${m}`,
+    projects: "Projects",
+    newProject: "New",
+    projectsTitle: "Saved Projects",
+    newProjectDrawer: "New Project",
+    projSearchPh: "Search projects...",
+    projEmpty: "No saved projects yet. Transcribe a video or load subtitles to auto-save.",
+    projOpen: "Open",
+    projRename: "Rename",
+    projDelete: "Delete",
+    projRenamePrompt: "Enter new project name:",
+    projConfirmDel: "Delete this saved project?",
+    projHasTr: "Translated",
+    projHasVid: "Video",
+    projCues: (n) => `${n} cues`,
+    projRestored: (name) => `Restored project: ${name}`,
+    subStyleBtn: "Style",
+    burnBtn: "Burn MP4",
+    burnTitle: "Subtitle Style & Burn MP4",
+    secSubFont: "Font & Live Preview",
+    lblFontFamily: "Font Family",
+    importFont: "+ .TTF",
+    lblFontSize: "Font Size",
+    lblSubAlign: "Position",
+    alignBottom: "Bottom", alignMiddle: "Middle", alignTop: "Top",
+    lblSubBold: "Bold",
+    lblPrimaryColor: "Text", lblSecondaryColor: "Original", lblOutlineColor: "Outline",
+    lblBgOpacity: "Box Opacity", lblOutlineWidth: "Outline Width", lblMarginBottom: "Vertical Margin",
+    secBurnExport: "Hardcode Subtitles into MP4",
+    lblBurnVariant: "Subtitle Track",
+    lblBurnCrf: "Video Quality",
+    lblBurnPreset: "Speed",
+    startBurn: "Burn & Save MP4",
+    burnNeedVideo: "Load or download a video first to burn subtitles.",
+    burnSaved: "Burned MP4 saved!",
+    openFolder: "Open Folder",
   },
   ar: {
     dir: "rtl",
@@ -1159,6 +1424,41 @@ const I18N = {
     updatingApp: "جارٍ تحميل التحديث...",
     upToDate: (v) => `لديك أحدث إصدار (v${v})`,
     updateErr: (m) => `خطأ في التحديث: ${m}`,
+    projects: "المشاريع",
+    newProject: "جديد",
+    projectsTitle: "المشاريع المحفوظة",
+    newProjectDrawer: "مشروع جديد",
+    projSearchPh: "ابحث في المشاريع...",
+    projEmpty: "لا توجد مشاريع محفوظة بعد. فرّغ فيديو أو ارفع ترجمة ليُحفظ تلقائياً.",
+    projOpen: "فتح",
+    projRename: "إعادة تسمية",
+    projDelete: "حذف",
+    projRenamePrompt: "أدخل الاسم الجديد للمشروع:",
+    projConfirmDel: "هل تريد حذف هذا المشروع المحفوظ؟",
+    projHasTr: "مترجم",
+    projHasVid: "فيديو",
+    projCues: (n) => `${n} سطراً`,
+    projRestored: (name) => `تم استرجاع المشروع: ${name}`,
+    subStyleBtn: "الخط",
+    burnBtn: "حرق الفيديو",
+    burnTitle: "خطوط الترجمة وحرق الفيديو MP4",
+    secSubFont: "الخط والمعاينة المباشرة",
+    lblFontFamily: "نوع الخط",
+    importFont: "+ خط TTF",
+    lblFontSize: "حجم الخط",
+    lblSubAlign: "الموضع",
+    alignBottom: "أسفل", alignMiddle: "وسط", alignTop: "أعلى",
+    lblSubBold: "خط عريض",
+    lblPrimaryColor: "النص", lblSecondaryColor: "الأصلي", lblOutlineColor: "الحدود",
+    lblBgOpacity: "شفافية الخلفية", lblOutlineWidth: "سُمك الحدود", lblMarginBottom: "الهامش العمودي",
+    secBurnExport: "حرق الترجمة داخل الفيديو (MP4)",
+    lblBurnVariant: "مسار الترجمة",
+    lblBurnCrf: "جودة الفيديو",
+    lblBurnPreset: "سرعة الترميز",
+    startBurn: "حرق وحفظ MP4",
+    burnNeedVideo: "يرجى تحميل فيديو أولاً حتى يمكنك حرق الترجمة عليه.",
+    burnSaved: "تم حفظ الفيديو المحروق بنجاح!",
+    openFolder: "فتح المجلد",
   }
 };
 
@@ -1184,7 +1484,26 @@ let hideControlsTimer = null;
 let availableUpdateInfo = null;
 let updatingApp = false;
 let checkingUpdate = false;
-let appVersion = "0.4.0";
+let appVersion = "0.5.0";
+let savedProjects = [];
+let activeProjectId = null;
+let availableFonts = [];
+let lastBurnPath = "";
+let burnRunning = false;
+let subStyle = {
+  font_family: "Segoe UI",
+  custom_font_path: "",
+  font_size: 24,
+  bold: true,
+  primary_color: "#FFFFFF",
+  secondary_color: "#FDE68A",
+  outline_color: "#000000",
+  outline_width: 2.2,
+  bg_opacity: 0.62,
+  margin_bottom: 48,
+  alignment: "bottom",
+};
+let subStyleSaveTimer = null;
 
 const AI_PRESETS = {
   gemini:   { url: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash", local: false },
@@ -1230,6 +1549,331 @@ function closeSettingsDrawer() {
   document.getElementById("settingsDrawer").classList.add("hidden");
 }
 
+function openProjectsDrawer() {
+  closeSettingsDrawer(); closeBurnDrawer();
+  renderProjectsList();
+  document.getElementById("projectsBackdrop").classList.remove("hidden");
+  document.getElementById("projectsDrawer").classList.remove("hidden");
+}
+function closeProjectsDrawer() {
+  document.getElementById("projectsBackdrop").classList.add("hidden");
+  document.getElementById("projectsDrawer").classList.add("hidden");
+}
+
+function openBurnDrawer() {
+  closeSettingsDrawer(); closeProjectsDrawer();
+  document.getElementById("btnStartBurn").disabled = !(hasMedia && cues.length > 0 && hasFfmpeg && !burnRunning);
+  document.getElementById("burnBackdrop").classList.remove("hidden");
+  document.getElementById("burnDrawer").classList.remove("hidden");
+}
+function closeBurnDrawer() {
+  document.getElementById("burnBackdrop").classList.add("hidden");
+  document.getElementById("burnDrawer").classList.add("hidden");
+}
+
+function createNewProject() {
+  send({ cmd: "new_project" });
+}
+
+function escapeHtml(s) {
+  return String(s || "").replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[ch]));
+}
+
+function formatRelTime(ms) {
+  if (!ms) return "";
+  try {
+    const d = new Date(ms);
+    return d.toLocaleString(uiLang === "ar" ? "ar-EG" : "en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  } catch { return ""; }
+}
+
+function renderProjectsList() {
+  const listEl = document.getElementById("projectsList");
+  const badge = document.getElementById("projCountBadge");
+  if (badge) {
+    badge.textContent = String(savedProjects.length);
+    badge.classList.toggle("hidden", savedProjects.length === 0);
+  }
+  const q = (document.getElementById("projSearchInput").value || "").trim().toLowerCase();
+  const filtered = savedProjects.filter(p => !q || (p.name + " " + p.url + " " + p.detected_lang).toLowerCase().includes(q));
+  if (!filtered.length) {
+    listEl.innerHTML = `<div class="proj-empty">${escapeHtml(t().projEmpty)}</div>`;
+    return;
+  }
+  listEl.innerHTML = "";
+  for (const p of filtered) {
+    const card = document.createElement("div");
+    card.className = "proj-card" + (p.id === activeProjectId ? " active" : "");
+    card.addEventListener("click", (e) => {
+      if (e.target.closest("button")) return;
+      send({ cmd: "open_project", id: p.id });
+      closeProjectsDrawer();
+    });
+    const head = document.createElement("div");
+    head.className = "proj-card-head";
+    head.innerHTML = `<span class="proj-name">${escapeHtml(p.name)}</span><span style="font-size:10.5px;color:var(--muted);white-space:nowrap;">${escapeHtml(formatRelTime(p.updated_at))}</span>`;
+    card.appendChild(head);
+
+    if (p.url) {
+      const urlEl = document.createElement("div");
+      urlEl.className = "proj-url";
+      urlEl.textContent = p.url;
+      card.appendChild(urlEl);
+    }
+
+    const meta = document.createElement("div");
+    meta.className = "proj-meta";
+    if (p.detected_lang) meta.innerHTML += `<span class="proj-pill lang">${escapeHtml(p.detected_lang.toUpperCase())}</span>`;
+    meta.innerHTML += `<span class="proj-pill">${escapeHtml(t().projCues(p.cues_count))}</span>`;
+    if (p.has_translations) meta.innerHTML += `<span class="proj-pill tr">${escapeHtml(t().projHasTr)}</span>`;
+    if (p.has_media) meta.innerHTML += `<span class="proj-pill vid">${escapeHtml(t().projHasVid)}</span>`;
+    card.appendChild(meta);
+
+    const actions = document.createElement("div");
+    actions.className = "proj-actions";
+    const btnRen = document.createElement("button");
+    btnRen.className = "btn btn-sm";
+    btnRen.textContent = t().projRename;
+    btnRen.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const nn = window.prompt(t().projRenamePrompt, p.name);
+      if (nn && nn.trim()) send({ cmd: "rename_project", id: p.id, name: nn.trim() });
+    });
+    const btnDel = document.createElement("button");
+    btnDel.className = "btn btn-sm btn-danger";
+    btnDel.textContent = t().projDelete;
+    btnDel.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (window.confirm(t().projConfirmDel)) send({ cmd: "delete_project", id: p.id });
+    });
+    actions.appendChild(btnRen);
+    actions.appendChild(btnDel);
+    card.appendChild(actions);
+    listEl.appendChild(card);
+  }
+}
+
+function injectCustomFontFaces(fonts) {
+  let styleEl = document.getElementById("customFontsStyle");
+  if (!styleEl) {
+    styleEl = document.createElement("style");
+    styleEl.id = "customFontsStyle";
+    document.head.appendChild(styleEl);
+  }
+  const rules = [];
+  for (const f of fonts || []) {
+    if (f.web_url && f.family) {
+      const safeFam = f.family.replace(/["\\]/g, "");
+      rules.push(`@font-face { font-family: "${safeFam}"; src: url("${f.web_url}"); font-display: swap; }`);
+    }
+  }
+  styleEl.textContent = rules.join("\n");
+}
+
+function populateFonts(fonts, selectedFamily) {
+  availableFonts = fonts || [];
+  injectCustomFontFaces(availableFonts);
+  const sel = document.getElementById("fontFamilySelect");
+  sel.innerHTML = "";
+  const target = selectedFamily || subStyle.font_family;
+  let matched = false;
+  for (const f of availableFonts) {
+    const opt = document.createElement("option");
+    opt.value = f.family;
+    opt.textContent = f.label || f.family;
+    if (f.family.toLowerCase() === (target || "").toLowerCase()) {
+      opt.selected = true;
+      matched = true;
+    }
+    sel.appendChild(opt);
+  }
+  if (!matched && target) {
+    const opt = document.createElement("option");
+    opt.value = target;
+    opt.textContent = target;
+    opt.selected = true;
+    sel.insertBefore(opt, sel.firstChild);
+  }
+}
+
+function syncSubStyleInputs() {
+  document.getElementById("subFontSizeRange").value = String(subStyle.font_size || 24);
+  document.getElementById("subFontSizeVal").textContent = `${subStyle.font_size || 24}px`;
+  document.getElementById("subBoldChk").checked = subStyle.bold !== false;
+  document.getElementById("subAlignSelect").value = subStyle.alignment || "bottom";
+  document.getElementById("subPrimaryColor").value = subStyle.primary_color || "#FFFFFF";
+  document.getElementById("subSecondaryColor").value = subStyle.secondary_color || "#FDE68A";
+  document.getElementById("subOutlineColor").value = subStyle.outline_color || "#000000";
+  const op = typeof subStyle.bg_opacity === "number" ? subStyle.bg_opacity : 0.62;
+  document.getElementById("subBgOpacityRange").value = String(op);
+  document.getElementById("subBgOpacityVal").textContent = `${Math.round(op * 100)}%`;
+  const ow = typeof subStyle.outline_width === "number" ? subStyle.outline_width : 2.2;
+  document.getElementById("subOutlineWidthRange").value = String(ow);
+  document.getElementById("subOutlineWidthVal").textContent = ow.toFixed(1);
+  const mb = typeof subStyle.margin_bottom === "number" ? subStyle.margin_bottom : 48;
+  document.getElementById("subMarginRange").value = String(mb);
+  document.getElementById("subMarginVal").textContent = `${mb}px`;
+  const sel = document.getElementById("fontFamilySelect");
+  if (sel && subStyle.font_family) sel.value = subStyle.font_family;
+}
+
+function hexToRgba(hex, alpha) {
+  const h = (hex || "#070913").replace("#", "");
+  const r = parseInt(h.slice(0, 2), 16) || 7;
+  const g = parseInt(h.slice(2, 4), 16) || 9;
+  const b = parseInt(h.slice(4, 6), 16) || 19;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function onSubStyleChange() {
+  const fam = document.getElementById("fontFamilySelect").value || "Segoe UI";
+  const fontObj = availableFonts.find(f => f.family === fam);
+  subStyle = {
+    font_family: fam,
+    custom_font_path: fontObj && fontObj.file_path ? fontObj.file_path : "",
+    font_size: parseInt(document.getElementById("subFontSizeRange").value, 10) || 24,
+    bold: document.getElementById("subBoldChk").checked,
+    primary_color: document.getElementById("subPrimaryColor").value || "#FFFFFF",
+    secondary_color: document.getElementById("subSecondaryColor").value || "#FDE68A",
+    outline_color: document.getElementById("subOutlineColor").value || "#000000",
+    outline_width: parseFloat(document.getElementById("subOutlineWidthRange").value) || 0,
+    bg_opacity: parseFloat(document.getElementById("subBgOpacityRange").value) || 0,
+    margin_bottom: parseInt(document.getElementById("subMarginRange").value, 10) || 48,
+    alignment: document.getElementById("subAlignSelect").value || "bottom",
+  };
+  subFontPx = Math.round(subStyle.font_size * 0.85);
+  document.getElementById("subFontSizeVal").textContent = `${subStyle.font_size}px`;
+  document.getElementById("subBgOpacityVal").textContent = `${Math.round(subStyle.bg_opacity * 100)}%`;
+  document.getElementById("subOutlineWidthVal").textContent = subStyle.outline_width.toFixed(1);
+  document.getElementById("subMarginVal").textContent = `${subStyle.margin_bottom}px`;
+  applySubFontSize();
+  updateSubtitleOverlay();
+  clearTimeout(subStyleSaveTimer);
+  subStyleSaveTimer = setTimeout(() => { send({ cmd: "update_sub_style", style: subStyle }); }, 250);
+}
+
+function startBurnVideo() {
+  if (burnRunning) return;
+  if (!hasMedia || !cues.length) { toast(t().burnNeedVideo); return; }
+  burnRunning = true;
+  document.getElementById("burnResultBox").classList.add("hidden");
+  document.getElementById("burnProgressWrap").classList.remove("hidden");
+  document.getElementById("burnProgressFill").style.width = "0%";
+  document.getElementById("burnStatusPct").textContent = "0%";
+  document.getElementById("burnStatusMsg").textContent = "...";
+  document.getElementById("btnStartBurn").disabled = true;
+  document.getElementById("btnCancelBurn").classList.remove("hidden");
+  send({
+    cmd: "burn_video",
+    variant: document.getElementById("burnVariantSelect").value || "translated",
+    style: subStyle,
+    crf: parseInt(document.getElementById("burnCrfSelect").value, 10) || 21,
+    preset: document.getElementById("burnPresetSelect").value || "fast",
+  });
+}
+
+function openBurnFolder() {
+  if (lastBurnPath) send({ cmd: "open_path_folder", path: lastBurnPath });
+}
+
+function resetWorkspaceUi() {
+  cues = [];
+  hasTranslations = false;
+  hasMedia = false;
+  activeCueId = -1;
+  selectedFile = "";
+  document.getElementById("urlInput").value = "";
+  document.getElementById("dropLabel").classList.remove("hidden");
+  document.getElementById("selectedFilePath").classList.add("hidden");
+  document.getElementById("selectedFilePath").textContent = "";
+  document.getElementById("cueRows").innerHTML = "";
+  document.getElementById("thTr").classList.add("hidden");
+  document.getElementById("searchInput").value = "";
+  document.getElementById("trStatus").textContent = "";
+  document.getElementById("trStatus").className = "tr-status";
+  document.getElementById("langHint").textContent = "";
+  for (const id of ["stDur","stLoad","stDecode","stRtf"]) document.getElementById(id).textContent = "—";
+  document.getElementById("stCues").textContent = "0";
+  document.getElementById("stWords").textContent = "0";
+  videoEl.pause();
+  videoEl.removeAttribute("src");
+  videoEl.load();
+  subOverlay.innerHTML = "";
+  document.getElementById("playerCard").classList.add("hidden");
+  document.getElementById("workspace").classList.remove("with-player");
+  document.getElementById("btnTogglePlayer").classList.add("hidden");
+  setExportsEnabled(false);
+  setStatus(t().ready, 0, "");
+  refreshViews();
+}
+
+function applyLoadedProject(proj, mediaUrl, isAudio, silent) {
+  if (!proj) return;
+  activeProjectId = proj.id || null;
+  if (proj.sub_style) {
+    subStyle = { ...subStyle, ...proj.sub_style };
+    subFontPx = Math.round((subStyle.font_size || 24) * 0.85);
+    syncSubStyleInputs();
+    applySubFontSize();
+  }
+  if (proj.input_mode === "file" && proj.media_path) {
+    setInputMode("file");
+    selectedFile = proj.media_path;
+    document.getElementById("dropLabel").classList.add("hidden");
+    const pEl = document.getElementById("selectedFilePath");
+    pEl.textContent = proj.media_path;
+    pEl.classList.remove("hidden");
+  } else {
+    setInputMode("url");
+    document.getElementById("urlInput").value = proj.url || "";
+  }
+  if (proj.translate_lang) {
+    const trSel = document.getElementById("trLangSelect");
+    if (trSel) trSel.value = proj.translate_lang;
+  }
+  renderAllCues(proj.cues || []);
+  const s = proj.stats;
+  if (s) {
+    document.getElementById("stDur").textContent = fmtDur(s.audio_duration_s);
+    document.getElementById("stLoad").textContent = s.load_time_s > 0 ? `${s.load_time_s.toFixed(2)}s` : "—";
+    document.getElementById("stDecode").textContent = s.decode_time_s > 0 ? `${s.decode_time_s.toFixed(2)}s` : "—";
+    document.getElementById("stRtf").textContent = s.realtime_factor > 0 ? `${s.realtime_factor.toFixed(2)}×` : "—";
+    document.getElementById("stCues").textContent = String((proj.cues || []).length);
+    document.getElementById("stWords").textContent = String(s.words_count || 0);
+    if (s.detected_lang) document.getElementById("langHint").textContent = s.detected_lang.toUpperCase();
+  }
+  document.getElementById("exportVariant").value = hasTranslations ? "translated" : "original";
+  document.getElementById("burnVariantSelect").value = hasTranslations ? "translated" : "original";
+  if (proj.tr_status) {
+    const trEl = document.getElementById("trStatus");
+    trEl.className = "tr-status ok";
+    trEl.textContent = proj.tr_status;
+  }
+  if (mediaUrl) {
+    hasMedia = true;
+    playerVisible = true;
+    videoEl.src = mediaUrl;
+    videoEl.load();
+    playerStage.classList.toggle("audio-only", !!isAudio);
+    document.getElementById("playerTitle").textContent = proj.name || (s ? s.title : "");
+    document.getElementById("playerCard").classList.remove("hidden");
+    document.getElementById("workspace").classList.add("with-player");
+    document.getElementById("btnTogglePlayer").classList.remove("hidden");
+    document.getElementById("btnTogglePlayer").textContent = t().playerHide;
+  } else {
+    hasMedia = false;
+    document.getElementById("playerCard").classList.add("hidden");
+    document.getElementById("workspace").classList.remove("with-player");
+    document.getElementById("btnTogglePlayer").classList.add("hidden");
+  }
+  setExportsEnabled(cues.length > 0);
+  refreshViews();
+  updateSubtitleOverlay();
+  renderProjectsList();
+  if (cues.length > 0) setStatus(t().projRestored(proj.name || ""), 100, "ok");
+  if (!silent) toast(t().projRestored(proj.name || ""));
+}
+
 function setUiLang(lang, skipSave) {
   uiLang = lang === "ar" ? "ar" : "en";
   const d = t();
@@ -1241,6 +1885,34 @@ function setUiLang(lang, skipSave) {
   const map = {
     subTitle: d.subTitle,
     badgeModelsText: cachedMb > 0 ? `${d.models} (${cachedMb} MB)` : d.models,
+    btnProjectsText: d.projects,
+    btnNewProjectText: d.newProject,
+    projectsTitle: d.projectsTitle,
+    btnCloseProjects: d.done,
+    btnNewProjectDrawerText: d.newProjectDrawer,
+    btnSubStyleText: d.subStyleBtn,
+    btnBurnVideoText: d.burnBtn,
+    burnTitle: d.burnTitle,
+    btnCloseBurn: d.done,
+    secSubFont: d.secSubFont,
+    lblFontFamily: d.lblFontFamily,
+    btnImportFont: d.importFont,
+    lblFontSize: d.lblFontSize,
+    lblSubAlign: d.lblSubAlign,
+    lblSubBold: d.lblSubBold,
+    lblPrimaryColor: d.lblPrimaryColor,
+    lblSecondaryColor: d.lblSecondaryColor,
+    lblOutlineColor: d.lblOutlineColor,
+    lblBgOpacity: d.lblBgOpacity,
+    lblOutlineWidth: d.lblOutlineWidth,
+    lblMarginBottom: d.lblMarginBottom,
+    secBurnExport: d.secBurnExport,
+    lblBurnVariant: d.lblBurnVariant,
+    lblBurnCrf: d.lblBurnCrf,
+    lblBurnPreset: d.lblBurnPreset,
+    btnStartBurn: d.startBurn,
+    burnResultLabel: d.burnSaved,
+    btnOpenBurnFolder: d.openFolder,
     btnOpenSettingsText: d.settings,
     settingsTitle: d.settings,
     btnCloseSettings: d.done,
@@ -1266,6 +1938,20 @@ function setUiLang(lang, skipSave) {
   }
   document.getElementById("hotwordsInput").placeholder = d.hotwordsPh;
   document.getElementById("searchInput").placeholder = d.searchPh;
+  document.getElementById("projSearchInput").placeholder = d.projSearchPh;
+  const alSel = document.getElementById("subAlignSelect");
+  if (alSel && alSel.options.length >= 3) {
+    alSel.options[0].textContent = d.alignBottom;
+    alSel.options[1].textContent = d.alignMiddle;
+    alSel.options[2].textContent = d.alignTop;
+  }
+  const bvSel = document.getElementById("burnVariantSelect");
+  if (bvSel && bvSel.options.length >= 3) {
+    bvSel.options[0].textContent = d.varTr;
+    bvSel.options[1].textContent = d.varOrig;
+    bvSel.options[2].textContent = d.varBi;
+  }
+  renderProjectsList();
   document.getElementById("btnOpenSe").textContent = hasSubtitleEdit ? d.openSe : d.openSrt;
   document.getElementById("btnTogglePlayer").textContent = playerVisible ? d.playerHide : d.playerShow;
   document.getElementById("badgeUpdateText").textContent = availableUpdateInfo ? availableUpdateInfo.tag_name : d.updates;
@@ -1530,6 +2216,10 @@ function setExportsEnabled(enabled) {
   for (const id of ["btnCopy", "btnSaveSrt", "btnSaveVtt", "btnSaveTxt", "btnSaveJson", "btnOpenSe", "btnTranslate"]) {
     document.getElementById(id).disabled = !enabled;
   }
+  const burnBtn = document.getElementById("btnBurnVideo");
+  if (burnBtn) burnBtn.disabled = !(enabled && hasMedia && hasFfmpeg);
+  const startBurn = document.getElementById("btnStartBurn");
+  if (startBurn) startBurn.disabled = !(enabled && hasMedia && hasFfmpeg && !burnRunning);
 }
 
 function setRunning(state) {
@@ -1742,8 +2432,36 @@ function setBadge(id, label, ok) {
 
 /* ====== VIDEO PLAYER & FULLSCREEN SUBTITLE ENGINE ====== */
 function applySubFontSize() {
-  const scale = isFs ? 1.65 : 1.0;
-  subOverlay.style.fontSize = `${Math.round(subFontPx * scale)}px`;
+  const scale = isFs ? 1.55 : 0.85;
+  const basePx = subStyle.font_size || subFontPx || 24;
+  subOverlay.style.fontSize = `${Math.round(basePx * scale)}px`;
+  subOverlay.classList.remove("align-top", "align-middle", "align-bottom");
+  const align = subStyle.alignment || "bottom";
+  subOverlay.classList.add(`align-${align}`);
+  if (align === "bottom") {
+    const m = typeof subStyle.margin_bottom === "number" ? subStyle.margin_bottom : 48;
+    subOverlay.style.bottom = isFs ? `${Math.max(48, Math.round(m * 1.2))}px` : `${Math.max(52, Math.round(m * 0.95) + 18)}px`;
+  } else {
+    subOverlay.style.bottom = "";
+  }
+}
+
+function styleSubtitleLine(el, isSecondary) {
+  const fam = (subStyle.font_family || "Segoe UI").replace(/["\\]/g, "");
+  el.style.fontFamily = `"${fam}", "IBM Plex Sans Arabic", "Inter", sans-serif`;
+  el.style.fontWeight = subStyle.bold !== false ? "700" : "400";
+  el.style.color = isSecondary ? (subStyle.secondary_color || "#FDE68A") : (subStyle.primary_color || "#FFFFFF");
+  const op = typeof subStyle.bg_opacity === "number" ? subStyle.bg_opacity : 0.62;
+  el.style.background = op > 0.02 ? hexToRgba("#070913", op) : "transparent";
+  el.style.backdropFilter = op > 0.08 ? "blur(6px)" : "none";
+  const ow = typeof subStyle.outline_width === "number" ? subStyle.outline_width : 2.2;
+  const oc = subStyle.outline_color || "#000000";
+  if (ow > 0.1) {
+    const d = (ow * 0.65).toFixed(1);
+    el.style.textShadow = `-${d}px -${d}px 0 ${oc}, ${d}px -${d}px 0 ${oc}, -${d}px ${d}px 0 ${oc}, ${d}px ${d}px 0 ${oc}, 0 2px 6px rgba(0,0,0,0.85)`;
+  } else {
+    el.style.textShadow = "0 2px 6px rgba(0,0,0,0.75)";
+  }
 }
 
 function updateSubtitleOverlay() {
@@ -1763,13 +2481,17 @@ function updateSubtitleOverlay() {
   const trText = (active.translation || "").trim();
   if (mode === "translated" && trText) {
     const s = document.createElement("div"); s.className = "sub-line"; s.textContent = trText;
+    styleSubtitleLine(s, false);
     subOverlay.appendChild(s);
   } else if (mode === "original" || !trText) {
     const s = document.createElement("div"); s.className = "sub-line"; s.textContent = active.text;
+    styleSubtitleLine(s, false);
     subOverlay.appendChild(s);
   } else {
     const s1 = document.createElement("div"); s1.className = "sub-line"; s1.textContent = trText;
+    styleSubtitleLine(s1, false);
     const s2 = document.createElement("div"); s2.className = "sub-line secondary"; s2.style.fontSize = "0.78em"; s2.textContent = active.text;
+    styleSubtitleLine(s2, true);
     subOverlay.appendChild(s1); subOverlay.appendChild(s2);
   }
 
@@ -1834,13 +2556,25 @@ document.getElementById("volSlider").addEventListener("input", (e) => {
 });
 document.getElementById("speedSelect").addEventListener("change", (e) => { videoEl.playbackRate = parseFloat(e.target.value) || 1; });
 document.getElementById("subModeSelect").addEventListener("change", updateSubtitleOverlay);
-document.getElementById("btnFontDown").addEventListener("click", () => { subFontPx = Math.max(12, subFontPx - 2); applySubFontSize(); });
-document.getElementById("btnFontUp").addEventListener("click", () => { subFontPx = Math.min(40, subFontPx + 2); applySubFontSize(); });
+document.getElementById("btnFontDown").addEventListener("click", () => {
+  subStyle.font_size = Math.max(14, (subStyle.font_size || 24) - 2);
+  subFontPx = Math.round(subStyle.font_size * 0.85);
+  syncSubStyleInputs(); applySubFontSize();
+  send({ cmd: "update_sub_style", style: subStyle });
+});
+document.getElementById("btnFontUp").addEventListener("click", () => {
+  subStyle.font_size = Math.min(48, (subStyle.font_size || 24) + 2);
+  subFontPx = Math.round(subStyle.font_size * 0.85);
+  syncSubStyleInputs(); applySubFontSize();
+  send({ cmd: "update_sub_style", style: subStyle });
+});
 document.getElementById("btnFullscreen").addEventListener("click", () => setFullscreenState(!isFs));
 playerStage.addEventListener("mousemove", bumpControlsActivity);
 
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
+    if (!document.getElementById("burnDrawer").classList.contains("hidden")) { closeBurnDrawer(); return; }
+    if (!document.getElementById("projectsDrawer").classList.contains("hidden")) { closeProjectsDrawer(); return; }
     if (!document.getElementById("settingsDrawer").classList.contains("hidden")) { closeSettingsDrawer(); return; }
     if (isFs) { e.preventDefault(); setFullscreenState(false); return; }
   }
@@ -1905,9 +2639,71 @@ window.__onRustEvent = function(ev) {
       document.getElementById("aiContextInput").value = ev.config?.ai_context || "";
       populateLanguages(ev.languages, ev.config?.asr_lang || "auto");
       populateTranslateLangs(ev.translate_languages || [], ev.config?.translate_lang || "ar");
+      if (ev.config?.sub_style) {
+        subStyle = { ...subStyle, ...ev.config.sub_style };
+      }
+      if (ev.fonts) populateFonts(ev.fonts, subStyle.font_family);
+      syncSubStyleInputs();
+      savedProjects = ev.projects || [];
       setUiLang(ev.config?.ui_lang || "en", true);
       syncAiUiVisibility(false);
       applySubFontSize();
+      if (ev.active_project) {
+        applyLoadedProject(ev.active_project, ev.active_media_url || null, !!ev.active_is_audio, true);
+      } else {
+        renderProjectsList();
+      }
+      break;
+    }
+    case "projects_updated": {
+      savedProjects = ev.projects || [];
+      activeProjectId = ev.active_id || null;
+      renderProjectsList();
+      break;
+    }
+    case "project_loaded": {
+      applyLoadedProject(ev.project, ev.media_url || null, !!ev.is_audio, false);
+      break;
+    }
+    case "project_cleared": {
+      activeProjectId = null;
+      resetWorkspaceUi();
+      renderProjectsList();
+      break;
+    }
+    case "fonts_updated": {
+      populateFonts(ev.fonts || [], ev.selected_family || subStyle.font_family);
+      if (ev.selected_family) {
+        document.getElementById("fontFamilySelect").value = ev.selected_family;
+        onSubStyleChange();
+      }
+      break;
+    }
+    case "burn_progress": {
+      const pct = Math.round(ev.percent || 0);
+      document.getElementById("burnProgressFill").style.width = `${pct}%`;
+      document.getElementById("burnStatusPct").textContent = `${pct}%`;
+      document.getElementById("burnStatusMsg").textContent = ev.message || "";
+      break;
+    }
+    case "burn_done": {
+      burnRunning = false;
+      lastBurnPath = ev.path || "";
+      document.getElementById("burnProgressFill").style.width = "100%";
+      document.getElementById("burnStatusPct").textContent = "100%";
+      document.getElementById("btnStartBurn").disabled = !(hasMedia && cues.length > 0 && hasFfmpeg);
+      document.getElementById("btnCancelBurn").classList.add("hidden");
+      document.getElementById("burnResultPath").textContent = lastBurnPath;
+      document.getElementById("burnResultBox").classList.remove("hidden");
+      toast(t().burnSaved);
+      break;
+    }
+    case "burn_error": {
+      burnRunning = false;
+      document.getElementById("btnStartBurn").disabled = !(hasMedia && cues.length > 0 && hasFfmpeg);
+      document.getElementById("btnCancelBurn").classList.add("hidden");
+      document.getElementById("burnProgressWrap").classList.add("hidden");
+      if (ev.message && ev.message !== "Cancelled.") toast(ev.message);
       break;
     }
     case "file_selected": {

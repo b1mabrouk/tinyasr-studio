@@ -6,6 +6,44 @@ const APP_FOLDER_NAME: &str = "TinyASR-Studio";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
+pub struct SubtitleStyle {
+    pub font_family: String,
+    pub custom_font_path: String,
+    pub font_size: u32,
+    pub bold: bool,
+    pub primary_color: String,
+    pub secondary_color: String,
+    pub outline_color: String,
+    pub outline_width: f32,
+    pub bg_opacity: f32,
+    pub margin_bottom: u32,
+    pub alignment: String, // "bottom" | "middle" | "top"
+}
+
+impl Default for SubtitleStyle {
+    fn default() -> Self {
+        #[cfg(target_os = "windows")]
+        let default_font = "Segoe UI";
+        #[cfg(not(target_os = "windows"))]
+        let default_font = "Arial";
+        Self {
+            font_family: default_font.to_string(),
+            custom_font_path: String::new(),
+            font_size: 24,
+            bold: true,
+            primary_color: "#FFFFFF".to_string(),
+            secondary_color: "#FDE68A".to_string(),
+            outline_color: "#000000".to_string(),
+            outline_width: 2.2,
+            bg_opacity: 0.62,
+            margin_bottom: 48,
+            alignment: "bottom".to_string(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct AppConfig {
     pub ui_lang: String,
     pub asr_lang: String,
@@ -22,6 +60,8 @@ pub struct AppConfig {
     pub ai_model: String,
     pub ai_api_key: String,
     pub ai_context: String,
+    pub last_project_id: String,
+    pub sub_style: SubtitleStyle,
 }
 
 impl Default for AppConfig {
@@ -45,6 +85,8 @@ impl Default for AppConfig {
             ai_model: "gemini-2.5-flash".to_string(),
             ai_api_key: String::new(),
             ai_context: String::new(),
+            last_project_id: String::new(),
+            sub_style: SubtitleStyle::default(),
         }
     }
 }
@@ -83,6 +125,34 @@ pub fn translate_models_dir() -> PathBuf {
         .or_else(dirs::home_dir)
         .unwrap_or_else(|| PathBuf::from("."));
     let p = base.join(APP_FOLDER_NAME).join("translate_models");
+    let _ = fs::create_dir_all(&p);
+    p
+}
+
+pub fn projects_dir() -> PathBuf {
+    if let Some(base) = portable_base_dir() {
+        let p = base.join("projects");
+        let _ = fs::create_dir_all(&p);
+        return p;
+    }
+    let base = dirs::data_local_dir()
+        .or_else(dirs::home_dir)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let p = base.join(APP_FOLDER_NAME).join("projects");
+    let _ = fs::create_dir_all(&p);
+    p
+}
+
+pub fn fonts_dir() -> PathBuf {
+    if let Some(base) = portable_base_dir() {
+        let p = base.join("fonts");
+        let _ = fs::create_dir_all(&p);
+        return p;
+    }
+    let base = dirs::data_local_dir()
+        .or_else(dirs::home_dir)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let p = base.join(APP_FOLDER_NAME).join("fonts");
     let _ = fs::create_dir_all(&p);
     p
 }

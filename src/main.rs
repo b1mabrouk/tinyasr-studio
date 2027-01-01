@@ -1,19 +1,26 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod burn;
 mod config;
 mod media;
 mod models;
+mod projects;
 mod server;
 mod transcribe;
 mod translate;
 mod updater;
 
+use burn::{burn_subtitles_to_video, import_custom_font, list_available_fonts, BurnOptions, FontOption};
 use config::{
     load_config, models_dir, save_config, startup_log_path, translate_models_dir, webview_data_dir,
-    AppConfig,
+    AppConfig, SubtitleStyle,
 };
 use media::{find_executable, open_in_file_manager, open_with_default_app, sanitize_filename};
 use models::{language_catalog_status, total_cached_bytes, LangStatus};
+use projects::{
+    copy_temp_media_to_project, delete_project, list_projects, load_project, new_project_id,
+    rename_project, save_project, ProjectData, ProjectSummary,
+};
 use serde::{Deserialize, Serialize};
 use server::{is_audio_only, MediaServer};
 use std::fs;
@@ -147,6 +154,29 @@ enum IpcCmd {
     CancelUpdate,
     #[serde(rename = "open_release_page")]
     OpenReleasePage { url: String },
+    #[serde(rename = "new_project")]
+    NewProject,
+    #[serde(rename = "open_project")]
+    OpenProject { id: String },
+    #[serde(rename = "delete_project")]
+    DeleteProject { id: String },
+    #[serde(rename = "rename_project")]
+    RenameProject { id: String, name: String },
+    #[serde(rename = "update_sub_style")]
+    UpdateSubStyle { style: SubtitleStyle },
+    #[serde(rename = "import_font")]
+    ImportFont,
+    #[serde(rename = "burn_video")]
+    BurnVideo {
+        variant: String,
+        style: SubtitleStyle,
+        crf: u8,
+        preset: String,
+    },
+    #[serde(rename = "cancel_burn")]
+    CancelBurn,
+    #[serde(rename = "open_path_folder")]
+    OpenPathFolder { path: String },
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -163,7 +193,36 @@ enum AppEvent {
         has_ytdlp: bool,
         has_subtitle_edit: bool,
         config: AppConfig,
+        projects: Vec<ProjectSummary>,
+        fonts: Vec<FontOption>,
+        active_project: Option<ProjectData>,
+        active_media_url: Option<String>,
+        active_is_audio: bool,
     },
+    #[serde(rename = "projects_updated")]
+    ProjectsUpdated {
+        projects: Vec<ProjectSummary>,
+        active_id: Option<String>,
+    },
+    #[serde(rename = "project_loaded")]
+    ProjectLoaded {
+        project: ProjectData,
+        media_url: Option<String>,
+        is_audio: bool,
+    },
+    #[serde(rename = "project_cleared")]
+    ProjectCleared,
+    #[serde(rename = "fonts_updated")]
+    FontsUpdated {
+        fonts: Vec<FontOption>,
+        selected_family: Option<String>,
+    },
+    #[serde(rename = "burn_progress")]
+    BurnProgress { percent: f32, message: String },
+    #[serde(rename = "burn_done")]
+    BurnDone { path: String },
+    #[serde(rename = "burn_error")]
+    BurnError { message: String },
     #[serde(rename = "file_selected")]
     FileSelected { path: String },
     #[serde(rename = "subtitle_loaded")]
@@ -250,9 +309,39 @@ fn eval_event(webview: &wry::WebView, ev: &AppEvent) {
     }
 }
 
+fn persist_active_project(
+    active_proj: &Arc<Mutex<Option<ProjectData>>>,
+    proxy: &tao::event_loop::EventLoopProxy<AppEvent>,
+) {
+    let saved_id = {
+        let Ok(mut g) = active_proj.lock() else {
+            return;
+        };
+        let Some(ref mut proj) = *g else {
+            return;
+        };
+        match save_project(proj) {
+            Ok(summary) => Some(summary.id),
+            Err(_) => None,
+        }
+    };
+    if let Some(id) = saved_id {
+        let mut cfg = load_config();
+        if cfg.last_project_id != id {
+            cfg.last_project_id = id.clone();
+            let _ = save_config(&cfg);
+        }
+        let _ = proxy.send_event(AppEvent::ProjectsUpdated {
+            projects: list_projects(),
+            active_id: Some(id),
+        });
+    }
+}
+
 fn handle_subtitle_import(
     path: PathBuf,
     output_arc: &Arc<Mutex<Option<TranscribeOutput>>>,
+    active_proj: &Arc<Mutex<Option<ProjectData>>>,
     proxy: &tao::event_loop::EventLoopProxy<AppEvent>,
 ) {
     match load_subtitle_file(&path) {
@@ -270,6 +359,27 @@ fn handle_subtitle_import(
                 .and_then(|s| s.to_str())
                 .unwrap_or("subtitle")
                 .to_string();
+            let cfg = load_config();
+            if let Ok(mut pg) = active_proj.lock() {
+                let mut proj = pg.take().unwrap_or_else(|| ProjectData {
+                    id: new_project_id(),
+                    name: out.stats.title.clone(),
+                    input_mode: "file".to_string(),
+                    translate_lang: cfg.translate_lang.clone(),
+                    sub_style: cfg.sub_style.clone(),
+                    ..Default::default()
+                });
+                if proj.name.trim().is_empty() {
+                    proj.name = out.stats.title.clone();
+                }
+                if proj.media_path.is_none() {
+                    proj.media_path = out.stats.media_path.clone();
+                }
+                proj.stats = Some(out.stats.clone());
+                proj.cues = out.cues.clone();
+                *pg = Some(proj);
+            }
+            persist_active_project(active_proj, proxy);
             let _ = proxy.send_event(AppEvent::SubtitleLoaded {
                 stats: out.stats,
                 cues: out.cues,
@@ -287,6 +397,7 @@ fn spawn_translation_job(
     source_lang_override: Option<String>,
     cancel: Arc<AtomicBool>,
     output_arc: Arc<Mutex<Option<TranscribeOutput>>>,
+    active_proj: Arc<Mutex<Option<ProjectData>>>,
     proxy: tao::event_loop::EventLoopProxy<AppEvent>,
 ) {
     thread::spawn(move || {
@@ -324,12 +435,24 @@ fn spawn_translation_job(
         match res {
             Ok((translated, route)) => {
                 let count = translated.len();
+                let mut updated_cues: Option<Vec<Cue>> = None;
                 if let Ok(mut guard) = output_arc.lock() {
                     if let Some(ref mut out) = *guard {
                         for (c, tr_text) in out.cues.iter_mut().zip(translated.into_iter()) {
                             c.translation = Some(tr_text);
                         }
+                        updated_cues = Some(out.cues.clone());
                     }
+                }
+                if let Some(ref cs) = updated_cues {
+                    if let Ok(mut pg) = active_proj.lock() {
+                        if let Some(ref mut proj) = *pg {
+                            proj.cues = cs.clone();
+                            proj.translate_lang = opts.target_lang.clone();
+                            proj.tr_status = format!("{count} ({route})");
+                        }
+                    }
+                    persist_active_project(&active_proj, &proxy);
                 }
                 let _ = proxy.send_event(AppEvent::TranslateDone {
                     target_lang: opts.target_lang,
@@ -363,6 +486,9 @@ fn run_cli(args: &[String]) -> Result<(), String> {
     let mut beam = tinyasr::DEFAULT_BEAM;
     let mut smart_merge = true;
     let mut keep_video = false;
+    let mut burn_out: Option<PathBuf> = None;
+    let mut burn_sub: Option<PathBuf> = None;
+    let mut burn_font: Option<String> = None;
     let mut threads = thread::available_parallelism()
         .map(|n| n.get().min(8))
         .unwrap_or(4);
@@ -472,6 +598,24 @@ fn run_cli(args: &[String]) -> Result<(), String> {
             "--keep-video" => {
                 keep_video = true;
             }
+            "--burn" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    burn_out = Some(PathBuf::from(v));
+                }
+            }
+            "--sub" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    burn_sub = Some(PathBuf::from(v));
+                }
+            }
+            "--font" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    burn_font = Some(v.clone());
+                }
+            }
             s if !s.starts_with('-') && input.is_none() => {
                 input = Some(s.to_string());
             }
@@ -483,8 +627,36 @@ fn run_cli(args: &[String]) -> Result<(), String> {
     }
 
     let input = input.ok_or_else(|| {
-        "Usage: tinyasr-studio --cli <file_or_url> --lang <auto|en|ar|tr|...> [--translate ar] [--variant original|translated|bilingual] --out <file.srt|vtt|txt|json>".to_string()
+        "Usage: tinyasr-studio --cli <file_or_url> --lang <auto|en|ar|tr|...> [--translate ar] [--variant original|translated|bilingual] [--burn <out.mp4> --sub <file.srt> --font <family>] --out <file.srt|vtt|txt|json>".to_string()
     })?;
+    if let Some(bo) = burn_out {
+        let cancel = AtomicBool::new(false);
+        let sub_path = burn_sub
+            .ok_or_else(|| "--burn requires --sub <file.srt|vtt>".to_string())?;
+        let loaded = load_subtitle_file(&sub_path)?;
+        let mut style = SubtitleStyle::default();
+        if let Some(f) = burn_font {
+            style.font_family = f;
+        }
+        let opts = BurnOptions {
+            variant: match variant {
+                ExportMode::Translated => "translated".to_string(),
+                ExportMode::Bilingual => "bilingual".to_string(),
+                ExportMode::Original => "original".to_string(),
+            },
+            style,
+            crf: 21,
+            preset: "fast".to_string(),
+        };
+        return burn_subtitles_to_video(
+            std::path::Path::new(&input),
+            &loaded.cues,
+            &opts,
+            &bo,
+            &cancel,
+            |_, _| {},
+        );
+    }
     let out = out_path.ok_or_else(|| "Missing required --out <path>".to_string())?;
     let mode = if input.starts_with("http://") || input.starts_with("https://") {
         "url".to_string()
@@ -662,19 +834,24 @@ fn main() {
         .expect("Failed to create window");
 
     let cancel_flag = Arc::new(AtomicBool::new(false));
+    let burn_cancel = Arc::new(AtomicBool::new(false));
     let update_cancel = Arc::new(AtomicBool::new(false));
     let available_update: Arc<Mutex<Option<UpdateInfo>>> = Arc::new(Mutex::new(None));
     let last_output: Arc<Mutex<Option<TranscribeOutput>>> = Arc::new(Mutex::new(None));
+    let active_project: Arc<Mutex<Option<ProjectData>>> = Arc::new(Mutex::new(None));
 
     let proxy_ipc = proxy.clone();
     let cancel_ipc = cancel_flag.clone();
+    let burn_cancel_ipc = burn_cancel.clone();
     let upd_cancel_ipc = update_cancel.clone();
     let upd_info_ipc = available_update.clone();
     let output_ipc = last_output.clone();
+    let proj_ipc = active_project.clone();
     let server_ipc = media_server.clone();
     let proxy_dd = proxy.clone();
     let server_dd = media_server.clone();
     let output_dd = last_output.clone();
+    let proj_dd = active_project.clone();
 
     let mut web_context = WebContext::new(Some(webview_data_dir()));
 
@@ -687,9 +864,58 @@ fn main() {
             match cmd {
                 IpcCmd::Init => {
                     let mdir = models_dir();
+                    let cfg = load_config();
                     let cpu_threads = thread::available_parallelism()
                         .map(|n| n.get())
                         .unwrap_or(4);
+                    let projects = list_projects();
+                    let fonts = list_available_fonts(&server_ipc);
+
+                    // Auto-restore last active project (or newest saved project if last_project_id is still valid)
+                    let mut restored_proj: Option<ProjectData> = None;
+                    let mut restored_media_url: Option<String> = None;
+                    let mut restored_is_audio = false;
+                    let target_id = if !cfg.last_project_id.trim().is_empty() {
+                        Some(cfg.last_project_id.clone())
+                    } else {
+                        None
+                    };
+                    if let Some(pid) = target_id {
+                        if let Ok(proj) = load_project(&pid) {
+                            if let Some(ref mp) = proj.media_path {
+                                let pb = PathBuf::from(mp);
+                                if pb.is_file() {
+                                    restored_media_url = Some(server_ipc.set_media(pb.clone()));
+                                    restored_is_audio = is_audio_only(&pb);
+                                }
+                            }
+                            if let Ok(mut og) = output_ipc.lock() {
+                                if let Some(ref st) = proj.stats {
+                                    *og = Some(TranscribeOutput {
+                                        stats: st.clone(),
+                                        cues: proj.cues.clone(),
+                                        words: Vec::new(),
+                                    });
+                                } else if !proj.cues.is_empty() {
+                                    *og = Some(TranscribeOutput {
+                                        stats: TranscribeStats {
+                                            title: proj.name.clone(),
+                                            media_path: proj.media_path.clone(),
+                                            cues_count: proj.cues.len(),
+                                            ..Default::default()
+                                        },
+                                        cues: proj.cues.clone(),
+                                        words: Vec::new(),
+                                    });
+                                }
+                            }
+                            if let Ok(mut pg) = proj_ipc.lock() {
+                                *pg = Some(proj.clone());
+                            }
+                            restored_proj = Some(proj);
+                        }
+                    }
+
                     let _ = proxy_ipc.send_event(AppEvent::Init {
                         app_version: CURRENT_VERSION.to_string(),
                         languages: language_catalog_status(&mdir),
@@ -699,7 +925,12 @@ fn main() {
                         has_ffmpeg: find_executable("ffmpeg").is_some(),
                         has_ytdlp: find_executable("yt-dlp").is_some(),
                         has_subtitle_edit: find_executable("SubtitleEdit").is_some(),
-                        config: load_config(),
+                        config: cfg,
+                        projects,
+                        fonts,
+                        active_project: restored_proj,
+                        active_media_url: restored_media_url,
+                        active_is_audio: restored_is_audio,
                     });
                     // Silent background update check shortly after window initializes
                     let p_upd = proxy_ipc.clone();
@@ -740,6 +971,7 @@ fn main() {
                     ai_api_key,
                     ai_context,
                 } => {
+                    let prev = load_config();
                     let cfg = AppConfig {
                         ui_lang,
                         asr_lang,
@@ -764,6 +996,8 @@ fn main() {
                         ai_model,
                         ai_api_key,
                         ai_context,
+                        last_project_id: prev.last_project_id,
+                        sub_style: prev.sub_style,
                     };
                     let _ = save_config(&cfg);
                 }
@@ -803,6 +1037,7 @@ fn main() {
                 IpcCmd::PickSubtitle => {
                     let p = proxy_ipc.clone();
                     let out_arc = output_ipc.clone();
+                    let proj_arc = proj_ipc.clone();
                     thread::spawn(move || {
                         let picked = rfd::FileDialog::new()
                             .set_title("Select Subtitle File (SRT / VTT)")
@@ -810,13 +1045,13 @@ fn main() {
                             .add_filter("All Files", &["*"])
                             .pick_file();
                         if let Some(path) = picked {
-                            handle_subtitle_import(path, &out_arc, &p);
+                            handle_subtitle_import(path, &out_arc, &proj_arc, &p);
                         }
                     });
                 }
                 IpcCmd::LoadSubtitle { path } => {
                     let pb = PathBuf::from(&path);
-                    handle_subtitle_import(pb, &output_ipc, &proxy_ipc);
+                    handle_subtitle_import(pb, &output_ipc, &proj_ipc, &proxy_ipc);
                 }
                 IpcCmd::LoadMedia { path } => {
                     let pb = PathBuf::from(&path);
@@ -855,9 +1090,13 @@ fn main() {
                     cancel_ipc.store(false, Ordering::SeqCst);
                     let cancel_w = cancel_ipc.clone();
                     let output_w = output_ipc.clone();
+                    let proj_w = proj_ipc.clone();
                     let p = proxy_ipc.clone();
                     let srv = server_ipc.clone();
                     let mdir = models_dir();
+                    let input_mode_str = mode.clone();
+                    let input_val = input.clone();
+                    let tr_lang_saved = translate_lang.clone();
                     let params = TranscribeParams {
                         mode,
                         input,
@@ -904,23 +1143,55 @@ fn main() {
                             }
                         });
                         match res {
-                            Ok(out) => {
-                                let stats = out.stats.clone();
-                                let cues = out.cues.clone();
-                                if let Some(ref mp) = stats.media_path {
+                            Ok(mut out) => {
+                                let cfg = load_config();
+                                let proj_id = new_project_id();
+
+                                // Copy downloaded temp URL videos permanently into project folder
+                                if let Some(ref mp) = out.stats.media_path.clone() {
                                     let pb = PathBuf::from(mp);
                                     if pb.is_file() {
-                                        let url = srv.set_media(pb.clone());
+                                        let perm_path = copy_temp_media_to_project(&proj_id, &pb)
+                                            .unwrap_or(pb);
+                                        out.stats.media_path =
+                                            Some(perm_path.to_string_lossy().to_string());
+                                        let url = srv.set_media(perm_path.clone());
                                         let _ = p.send_event(AppEvent::MediaReady {
                                             url,
-                                            is_audio: is_audio_only(&pb),
-                                            title: stats.title.clone(),
+                                            is_audio: is_audio_only(&perm_path),
+                                            title: out.stats.title.clone(),
                                         });
                                     }
                                 }
+
+                                let stats = out.stats.clone();
+                                let cues = out.cues.clone();
                                 if let Ok(mut guard) = output_w.lock() {
                                     *guard = Some(out);
                                 }
+                                if let Ok(mut pg) = proj_w.lock() {
+                                    let mut proj = pg.take().unwrap_or_else(|| ProjectData {
+                                        id: proj_id.clone(),
+                                        sub_style: cfg.sub_style.clone(),
+                                        ..Default::default()
+                                    });
+                                    proj.id = proj_id;
+                                    proj.name = stats.title.clone();
+                                    proj.input_mode = input_mode_str.clone();
+                                    proj.url = if input_mode_str == "url" {
+                                        input_val.clone()
+                                    } else {
+                                        String::new()
+                                    };
+                                    proj.media_path = stats.media_path.clone();
+                                    proj.stats = Some(stats.clone());
+                                    proj.cues = cues.clone();
+                                    proj.translate_lang = tr_lang_saved.clone();
+                                    proj.tr_status = String::new();
+                                    *pg = Some(proj);
+                                }
+                                persist_active_project(&proj_w, &p);
+
                                 let _ = p.send_event(AppEvent::Done {
                                     stats: stats.clone(),
                                     cues,
@@ -950,7 +1221,7 @@ fn main() {
                                         ai_api_key,
                                         ai_context,
                                     };
-                                    spawn_translation_job(opts, None, cancel_w, output_w, p);
+                                    spawn_translation_job(opts, None, cancel_w, output_w, proj_w, p);
                                 }
                             }
                             Err(msg) => {
@@ -992,6 +1263,7 @@ fn main() {
                         source_lang,
                         cancel_ipc.clone(),
                         output_ipc.clone(),
+                        proj_ipc.clone(),
                         proxy_ipc.clone(),
                     );
                 }
@@ -1000,17 +1272,35 @@ fn main() {
                     text,
                     translation,
                 } => {
+                    let mut changed = false;
                     if let Ok(mut guard) = output_ipc.lock() {
                         if let Some(ref mut out) = *guard {
                             if let Some(c) = out.cues.iter_mut().find(|x| x.id == id) {
-                                if let Some(t) = text {
-                                    c.text = t;
+                                if let Some(ref t) = text {
+                                    c.text = t.clone();
+                                    changed = true;
                                 }
-                                if let Some(tr) = translation {
-                                    c.translation = Some(tr);
+                                if let Some(ref tr) = translation {
+                                    c.translation = Some(tr.clone());
+                                    changed = true;
                                 }
                             }
                         }
+                    }
+                    if changed {
+                        if let Ok(mut pg) = proj_ipc.lock() {
+                            if let Some(ref mut proj) = *pg {
+                                if let Some(c) = proj.cues.iter_mut().find(|x| x.id == id) {
+                                    if let Some(t) = text {
+                                        c.text = t;
+                                    }
+                                    if let Some(tr) = translation {
+                                        c.translation = Some(tr);
+                                    }
+                                }
+                            }
+                        }
+                        persist_active_project(&proj_ipc, &proxy_ipc);
                     }
                 }
                 IpcCmd::SetFullscreen { enabled } => {
@@ -1210,6 +1500,254 @@ fn main() {
                         }
                     });
                 }
+                IpcCmd::NewProject => {
+                    cancel_ipc.store(true, Ordering::SeqCst);
+                    if let Ok(mut og) = output_ipc.lock() {
+                        *og = None;
+                    }
+                    if let Ok(mut pg) = proj_ipc.lock() {
+                        *pg = None;
+                    }
+                    let mut cfg = load_config();
+                    cfg.last_project_id = String::new();
+                    let _ = save_config(&cfg);
+                    let _ = proxy_ipc.send_event(AppEvent::ProjectCleared);
+                    let _ = proxy_ipc.send_event(AppEvent::ProjectsUpdated {
+                        projects: list_projects(),
+                        active_id: None,
+                    });
+                }
+                IpcCmd::OpenProject { id } => {
+                    match load_project(&id) {
+                        Ok(proj) => {
+                            let mut media_url = None;
+                            let mut is_audio = false;
+                            if let Some(ref mp) = proj.media_path {
+                                let pb = PathBuf::from(mp);
+                                if pb.is_file() {
+                                    media_url = Some(server_ipc.set_media(pb.clone()));
+                                    is_audio = is_audio_only(&pb);
+                                }
+                            }
+                            if let Ok(mut og) = output_ipc.lock() {
+                                *og = Some(TranscribeOutput {
+                                    stats: proj.stats.clone().unwrap_or_else(|| TranscribeStats {
+                                        title: proj.name.clone(),
+                                        media_path: proj.media_path.clone(),
+                                        cues_count: proj.cues.len(),
+                                        ..Default::default()
+                                    }),
+                                    cues: proj.cues.clone(),
+                                    words: Vec::new(),
+                                });
+                            }
+                            if let Ok(mut pg) = proj_ipc.lock() {
+                                *pg = Some(proj.clone());
+                            }
+                            let mut cfg = load_config();
+                            cfg.last_project_id = proj.id.clone();
+                            cfg.sub_style = proj.sub_style.clone();
+                            let _ = save_config(&cfg);
+                            let _ = proxy_ipc.send_event(AppEvent::ProjectLoaded {
+                                project: proj.clone(),
+                                media_url,
+                                is_audio,
+                            });
+                            let _ = proxy_ipc.send_event(AppEvent::ProjectsUpdated {
+                                projects: list_projects(),
+                                active_id: Some(proj.id),
+                            });
+                        }
+                        Err(message) => {
+                            let _ = proxy_ipc.send_event(AppEvent::Error { message });
+                        }
+                    }
+                }
+                IpcCmd::DeleteProject { id } => {
+                    if let Err(message) = delete_project(&id) {
+                        let _ = proxy_ipc.send_event(AppEvent::Error { message });
+                        return;
+                    }
+                    let mut was_active = false;
+                    if let Ok(mut pg) = proj_ipc.lock() {
+                        if pg.as_ref().is_some_and(|p| p.id == id) {
+                            *pg = None;
+                            was_active = true;
+                        }
+                    }
+                    let mut cfg = load_config();
+                    if cfg.last_project_id == id {
+                        cfg.last_project_id = String::new();
+                        let _ = save_config(&cfg);
+                    }
+                    if was_active {
+                        if let Ok(mut og) = output_ipc.lock() {
+                            *og = None;
+                        }
+                        let _ = proxy_ipc.send_event(AppEvent::ProjectCleared);
+                    }
+                    let active_id = proj_ipc
+                        .lock()
+                        .ok()
+                        .and_then(|g| g.as_ref().map(|p| p.id.clone()));
+                    let _ = proxy_ipc.send_event(AppEvent::ProjectsUpdated {
+                        projects: list_projects(),
+                        active_id,
+                    });
+                }
+                IpcCmd::RenameProject { id, name } => match rename_project(&id, &name) {
+                    Ok(summary) => {
+                        if let Ok(mut pg) = proj_ipc.lock() {
+                            if let Some(ref mut p) = *pg {
+                                if p.id == id {
+                                    p.name = summary.name.clone();
+                                }
+                            }
+                        }
+                        let active_id = proj_ipc
+                            .lock()
+                            .ok()
+                            .and_then(|g| g.as_ref().map(|p| p.id.clone()));
+                        let _ = proxy_ipc.send_event(AppEvent::ProjectsUpdated {
+                            projects: list_projects(),
+                            active_id,
+                        });
+                    }
+                    Err(message) => {
+                        let _ = proxy_ipc.send_event(AppEvent::Error { message });
+                    }
+                },
+                IpcCmd::UpdateSubStyle { style } => {
+                    let mut cfg = load_config();
+                    cfg.sub_style = style.clone();
+                    let _ = save_config(&cfg);
+                    if let Ok(mut pg) = proj_ipc.lock() {
+                        if let Some(ref mut proj) = *pg {
+                            proj.sub_style = style;
+                        }
+                    }
+                    persist_active_project(&proj_ipc, &proxy_ipc);
+                }
+                IpcCmd::ImportFont => {
+                    let p = proxy_ipc.clone();
+                    let srv = server_ipc.clone();
+                    thread::spawn(move || {
+                        let picked = rfd::FileDialog::new()
+                            .set_title("Import Font File (.ttf / .otf)")
+                            .add_filter("Font Files", &["ttf", "otf"])
+                            .pick_file();
+                        let Some(path) = picked else {
+                            return;
+                        };
+                        match import_custom_font(&path, &srv) {
+                            Ok(opt) => {
+                                let fonts = list_available_fonts(&srv);
+                                let _ = p.send_event(AppEvent::FontsUpdated {
+                                    fonts,
+                                    selected_family: Some(opt.family.clone()),
+                                });
+                                let _ = p.send_event(AppEvent::Toast {
+                                    message: format!("Font imported: {}", opt.family),
+                                });
+                            }
+                            Err(message) => {
+                                let _ = p.send_event(AppEvent::Error { message });
+                            }
+                        }
+                    });
+                }
+                IpcCmd::BurnVideo {
+                    variant,
+                    style,
+                    crf,
+                    preset,
+                } => {
+                    let snapshot = output_ipc.lock().ok().and_then(|g| g.clone());
+                    let Some(out) = snapshot else {
+                        let _ = proxy_ipc.send_event(AppEvent::BurnError {
+                            message: "No transcript available to burn.".to_string(),
+                        });
+                        return;
+                    };
+                    let media_opt = out
+                        .stats
+                        .media_path
+                        .clone()
+                        .or_else(|| {
+                            proj_ipc
+                                .lock()
+                                .ok()
+                                .and_then(|g| g.as_ref().and_then(|p| p.media_path.clone()))
+                        });
+                    let Some(media_str) = media_opt else {
+                        let _ = proxy_ipc.send_event(AppEvent::BurnError {
+                            message: "No video loaded for burn-in.".to_string(),
+                        });
+                        return;
+                    };
+                    let media_path = PathBuf::from(media_str);
+                    if !media_path.is_file() || is_audio_only(&media_path) {
+                        let _ = proxy_ipc.send_event(AppEvent::BurnError {
+                            message: "A valid video file is required for burn-in.".to_string(),
+                        });
+                        return;
+                    }
+                    burn_cancel_ipc.store(false, Ordering::SeqCst);
+                    let cancel_w = burn_cancel_ipc.clone();
+                    let p = proxy_ipc.clone();
+                    let base = sanitize_filename(&out.stats.title);
+                    thread::spawn(move || {
+                        let suggested = format!("{base}.subtitled.mp4");
+                        let Some(save_path) = rfd::FileDialog::new()
+                            .set_title("Save Video with Burned Subtitles")
+                            .set_file_name(&suggested)
+                            .add_filter("MP4 Video", &["mp4"])
+                            .save_file()
+                        else {
+                            let _ = p.send_event(AppEvent::BurnError {
+                                message: "Cancelled.".to_string(),
+                            });
+                            return;
+                        };
+                        let opts = BurnOptions {
+                            variant,
+                            style,
+                            crf,
+                            preset,
+                        };
+                        let p_prog = p.clone();
+                        match burn_subtitles_to_video(
+                            &media_path,
+                            &out.cues,
+                            &opts,
+                            &save_path,
+                            &cancel_w,
+                            move |pct, msg| {
+                                let _ = p_prog.send_event(AppEvent::BurnProgress {
+                                    percent: pct,
+                                    message: msg.to_string(),
+                                });
+                            },
+                        ) {
+                            Ok(()) => {
+                                let _ = p.send_event(AppEvent::BurnDone {
+                                    path: save_path.to_string_lossy().to_string(),
+                                });
+                            }
+                            Err(message) => {
+                                let _ = p.send_event(AppEvent::BurnError { message });
+                            }
+                        }
+                    });
+                }
+                IpcCmd::CancelBurn => {
+                    burn_cancel_ipc.store(true, Ordering::SeqCst);
+                }
+                IpcCmd::OpenPathFolder { path } => {
+                    let pb = PathBuf::from(&path);
+                    let dir = pb.parent().unwrap_or(&pb);
+                    open_in_file_manager(dir);
+                }
             }
         })
         .with_drag_drop_handler(move |event| {
@@ -1226,7 +1764,7 @@ fn main() {
                     let mut loaded_sub = false;
                     for p in &paths {
                         if !loaded_sub && is_subtitle_file(p) {
-                            handle_subtitle_import(p.clone(), &output_dd, &proxy_dd);
+                            handle_subtitle_import(p.clone(), &output_dd, &proj_dd, &proxy_dd);
                             loaded_sub = true;
                         } else if !loaded_media && !is_subtitle_file(p) {
                             let url = server_dd.set_media(p.clone());

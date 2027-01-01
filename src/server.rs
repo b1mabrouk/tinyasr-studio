@@ -49,6 +49,10 @@ impl MediaServer {
         }
         format!("http://127.0.0.1:{}/media/{id}", self.port)
     }
+
+    pub fn font_url(&self, filename: &str) -> String {
+        format!("http://127.0.0.1:{}/font/{filename}", self.port)
+    }
 }
 
 pub fn is_audio_only(path: &Path) -> bool {
@@ -148,10 +152,46 @@ fn handle_connection(
         return Ok(());
     }
 
-    let req_id: Option<u64> = path_req
-        .split('?')
-        .next()
-        .and_then(|p| p.strip_prefix("/media/"))
+    let clean_path = path_req.split('?').next().unwrap_or("");
+    if let Some(font_name) = clean_path.strip_prefix("/font/") {
+        if font_name.is_empty()
+            || font_name.contains("..")
+            || font_name.contains('/')
+            || font_name.contains('\\')
+        {
+            let resp = "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            let _ = stream.write_all(resp.as_bytes());
+            return Ok(());
+        }
+        let fp = crate::config::fonts_dir().join(font_name);
+        let Ok(bytes) = std::fs::read(&fp) else {
+            let resp = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            let _ = stream.write_all(resp.as_bytes());
+            return Ok(());
+        };
+        let fmime = match fp
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("otf") => "font/otf",
+            Some("woff2") => "font/woff2",
+            _ => "font/ttf",
+        };
+        let headers = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: {fmime}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: public, max-age=3600\r\nConnection: close\r\n\r\n",
+            bytes.len()
+        );
+        stream.write_all(headers.as_bytes())?;
+        if method != "HEAD" {
+            stream.write_all(&bytes)?;
+        }
+        return Ok(());
+    }
+
+    let req_id: Option<u64> = clean_path
+        .strip_prefix("/media/")
         .and_then(|s| s.parse().ok());
 
     let file_path = active_file.lock().ok().and_then(|g| {
