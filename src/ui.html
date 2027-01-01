@@ -4,412 +4,619 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>TinyASR Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <style>
   :root {
-    --bg: #0b1120;
-    --bg-elev: #111827;
-    --card: #162033;
-    --card-2: #1e293b;
-    --border: #2a3952;
-    --text: #f1f5f9;
-    --muted: #94a3b8;
-    --accent: #38bdf8;
-    --accent-2: #6366f1;
-    --success: #22c55e;
-    --danger: #ef4444;
-    --warn: #f59e0b;
-    --radius: 12px;
+    --canvas: #070913;
+    --glass: rgba(16, 22, 40, 0.62);
+    --glass-strong: rgba(14, 19, 36, 0.84);
+    --glass-inner: rgba(255, 255, 255, 0.045);
+    --glass-hover: rgba(255, 255, 255, 0.085);
+    --border: rgba(255, 255, 255, 0.10);
+    --border-bright: rgba(255, 255, 255, 0.19);
+    --text: #f3f6ff;
+    --text-soft: #cbd5e1;
+    --muted: #8b9bb7;
+    --sky: #38bdf8;
+    --indigo: #6366f1;
+    --violet: #a855f7;
+    --emerald: #34d399;
+    --rose: #fb7185;
+    --amber: #fbbf24;
+    --radius: 18px;
+    --radius-sm: 11px;
+    --shadow-glass: 0 18px 50px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+    --grad-primary: linear-gradient(135deg, #38bdf8 0%, #6366f1 55%, #8b5cf6 100%);
+    --grad-violet: linear-gradient(135deg, rgba(139, 92, 246, 0.36), rgba(56, 189, 248, 0.24));
   }
+
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     height: 100%;
-    background: var(--bg);
+    background: var(--canvas);
     color: var(--text);
-    font-family: "Segoe UI", system-ui, -apple-system, Tahoma, Arial, sans-serif;
+    font-family: "IBM Plex Sans Arabic", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
     font-size: 13.5px;
-    line-height: 1.45;
+    line-height: 1.5;
     overflow: hidden;
+    -webkit-font-smoothing: antialiased;
   }
+
+  /* Ambient Aurora Orbs */
+  .ambient-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    background: radial-gradient(circle at 50% 0%, #0f162f 0%, #070913 70%);
+  }
+  .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(110px);
+    opacity: 0.42;
+  }
+  .orb-1 { width: 520px; height: 520px; top: -180px; inset-inline-start: -140px; background: #6366f1; }
+  .orb-2 { width: 460px; height: 460px; top: -130px; inset-inline-end: -120px; background: #0ea5e9; opacity: 0.34; }
+  .orb-3 { width: 540px; height: 540px; bottom: -260px; left: 32%; background: #a855f7; opacity: 0.26; }
+
   .app {
+    position: relative;
+    z-index: 1;
     display: flex;
     flex-direction: column;
     height: 100vh;
-    padding: 12px 16px;
-    gap: 10px;
+    padding: 14px 18px 16px;
+    gap: 12px;
   }
+
+  /* Glass Surface Utility */
+  .glass {
+    background: var(--glass);
+    backdrop-filter: blur(22px) saturate(150%);
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-glass);
+  }
+
+  /* Icons */
+  .ico { width: 15px; height: 15px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .ico-sm { width: 13.5px; height: 13.5px; }
+
+  /* Header */
   header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--border);
-    gap: 10px;
+    padding: 10px 14px;
+    gap: 12px;
     flex-wrap: wrap;
+    border-radius: 16px;
+    background: rgba(15, 21, 39, 0.54);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    border: 1px solid var(--border);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.09);
   }
-  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand { display: flex; align-items: center; gap: 11px; }
   .logo {
-    width: 34px; height: 34px; border-radius: 9px;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    width: 38px; height: 38px; border-radius: 12px;
+    background: var(--grad-primary);
     display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 4px 14px rgba(56, 189, 248, 0.25);
+    box-shadow: 0 6px 22px rgba(99, 102, 241, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.45);
   }
-  .logo svg { width: 20px; height: 20px; fill: #0b1120; }
-  .brand h1 { font-size: 17px; font-weight: 700; }
-  .brand p { font-size: 11.5px; color: var(--muted); }
-  .env-badges { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-  .badge {
-    font-size: 11px; padding: 3px 9px; border-radius: 999px;
-    background: var(--card-2); border: 1px solid var(--border); color: var(--muted);
+  .logo svg { width: 22px; height: 22px; fill: #070913; }
+  .brand-title { display: flex; align-items: center; gap: 8px; }
+  .brand h1 { font-size: 16.5px; font-weight: 700; letter-spacing: -0.015em; line-height: 1.2; }
+  .ver-pill {
+    font-size: 10.5px; font-weight: 600; color: var(--sky);
+    background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.30);
+    padding: 1px 7px; border-radius: 999px; direction: ltr;
   }
-  .badge.ok { color: #86efac; border-color: rgba(34,197,94,0.35); background: rgba(34,197,94,0.1); }
-  .badge.miss { color: #fca5a5; border-color: rgba(239,68,68,0.35); background: rgba(239,68,68,0.1); }
-  .badge.btn { cursor: pointer; transition: 0.15s; color: var(--text); }
-  .badge.btn:hover { border-color: var(--accent); }
+  .brand p { font-size: 11.5px; color: var(--muted); line-height: 1.3; margin-top: 1px; }
+
+  .header-actions { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+  .chip-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 11px; border-radius: 999px;
+    font-family: inherit; font-size: 11.5px; font-weight: 600;
+    color: var(--text-soft);
+    background: var(--glass-inner);
+    border: 1px solid var(--border);
+    cursor: pointer; transition: all 0.16s ease; white-space: nowrap;
+  }
+  .chip-btn:hover { background: var(--glass-hover); border-color: var(--border-bright); color: #fff; transform: translateY(-1px); }
+  .chip-btn.ok { color: #a7f3d0; border-color: rgba(52, 211, 153, 0.42); background: rgba(52, 211, 153, 0.14); }
+  .chip-btn.icon-only { padding: 7px; }
+
   .lang-toggle {
-    display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden;
-    background: var(--bg-elev);
+    display: inline-flex; padding: 3px; border-radius: 999px;
+    background: rgba(7, 9, 19, 0.55); border: 1px solid var(--border);
   }
   .lang-toggle button {
     border: none; background: transparent; color: var(--muted);
-    padding: 3px 10px; font-size: 11px; font-weight: 600; cursor: pointer; font-family: inherit;
+    padding: 4px 11px; font-size: 11.5px; font-weight: 600;
+    border-radius: 999px; cursor: pointer; font-family: inherit; transition: all 0.16s ease;
   }
-  .lang-toggle button.active { background: var(--accent); color: #0b1120; }
+  .lang-toggle button.active {
+    background: var(--grad-primary); color: #070913;
+    box-shadow: 0 2px 10px rgba(99, 102, 241, 0.4);
+  }
 
+  /* Banners */
   .banner {
-    background: rgba(245, 158, 11, 0.12);
-    border: 1px solid rgba(245, 158, 11, 0.4);
-    color: #fde68a; border-radius: 10px; padding: 7px 12px; font-size: 12px;
+    background: rgba(251, 191, 36, 0.11);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(251, 191, 36, 0.34);
+    color: #fde68a; border-radius: 12px; padding: 8px 13px; font-size: 12px;
   }
   .banner code {
-    background: rgba(0,0,0,0.3); padding: 1px 6px; border-radius: 4px;
+    background: rgba(0, 0, 0, 0.34); padding: 1px 6px; border-radius: 5px;
     font-family: Consolas, monospace; font-size: 11.5px; direction: ltr; display: inline-block;
   }
   .update-banner {
-    background: linear-gradient(135deg, rgba(16,185,129,0.14), rgba(56,189,248,0.12));
-    border: 1px solid rgba(56,189,248,0.45);
-    border-radius: 10px; padding: 9px 13px;
+    background: linear-gradient(135deg, rgba(52, 211, 153, 0.14), rgba(56, 189, 248, 0.12));
+    backdrop-filter: blur(18px);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    border-radius: 14px; padding: 10px 14px;
     display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
   }
   .update-meta { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 3px; }
-  .update-title { font-size: 12.5px; font-weight: 700; color: #f1f5f9; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-  .update-size { font-size: 11px; color: var(--accent); font-weight: 600; direction: ltr; }
-  .update-notes { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 720px; }
-  .update-progress { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
-  .update-progress .progress-bar { flex: 1; min-width: 160px; max-width: 320px; }
-  .update-progress span { font-size: 11px; color: var(--accent); font-variant-numeric: tabular-nums; direction: ltr; }
+  .update-title { font-size: 12.5px; font-weight: 700; color: #f1f5f9; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .update-size { font-size: 11px; color: var(--sky); font-weight: 600; direction: ltr; }
+  .update-notes { font-size: 11.5px; color: var(--text-soft); opacity: 0.82; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 720px; }
+  .update-progress { display: flex; align-items: center; gap: 9px; margin-top: 3px; }
+  .update-progress .progress-bar { flex: 1; min-width: 160px; max-width: 340px; }
+  .update-progress span { font-size: 11px; color: var(--sky); font-variant-numeric: tabular-nums; direction: ltr; }
   .update-actions { display: flex; align-items: center; gap: 6px; }
-  .btn-update {
-    background: linear-gradient(135deg, #22c55e, #38bdf8);
-    border: none; color: #0b1120; font-weight: 700; padding: 6px 14px;
-  }
-  .btn-update:hover:not(:disabled) { filter: brightness(1.08); background: linear-gradient(135deg, #22c55e, #38bdf8); }
 
-  .card {
-    background: var(--card); border: 1px solid var(--border);
-    border-radius: var(--radius); padding: 11px 13px;
+  /* Main Input Glass Card */
+  .studio-dock { padding: 13px 15px 11px; display: flex; flex-direction: column; gap: 10px; }
+  .dock-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+  .segmented {
+    display: inline-flex; padding: 3px; gap: 3px;
+    border-radius: 12px;
+    background: rgba(7, 9, 19, 0.52);
+    border: 1px solid var(--border);
   }
-  .tabs { display: flex; gap: 6px; align-items: center; }
   .tab {
-    padding: 5px 12px; border-radius: 8px;
-    border: 1px solid var(--border); background: var(--bg-elev);
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 13px; border-radius: 9px;
+    border: none; background: transparent;
     color: var(--muted); cursor: pointer; font-family: inherit;
-    font-size: 12px; font-weight: 600; transition: 0.15s;
+    font-size: 12px; font-weight: 600; transition: all 0.16s ease; white-space: nowrap;
   }
+  .tab:hover { color: var(--text); }
   .tab.active {
-    background: linear-gradient(135deg, rgba(56,189,248,0.18), rgba(99,102,241,0.18));
-    border-color: var(--accent); color: var(--text);
+    background: rgba(255, 255, 255, 0.11);
+    color: #fff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 12px rgba(0, 0, 0, 0.25);
   }
-  .input-header {
-    display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;
+
+  .lang-inline { display: flex; align-items: center; gap: 7px; flex: 1; min-width: 220px; max-width: 360px; }
+  .lang-inline select { flex: 1; }
+  .lang-hint { font-size: 10.5px; color: var(--sky); font-weight: 600; white-space: nowrap; }
+
+  .dock-spacer { flex: 1; }
+
+  /* Inputs & Selects */
+  input[type="text"], input[type="password"], select {
+    background: rgba(7, 9, 19, 0.55);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    padding: 8px 12px;
+    font-family: inherit;
+    font-size: 12.5px;
+    outline: none;
+    transition: all 0.16s ease;
   }
+  select option { background: #0f1526; color: #f3f6ff; }
+  input[type="text"]:focus, input[type="password"]:focus, select:focus {
+    border-color: rgba(56, 189, 248, 0.6);
+    background: rgba(7, 9, 19, 0.78);
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14);
+  }
+
   .url-row { display: flex; gap: 8px; align-items: center; }
-  input[type="text"], select {
-    background: var(--bg-elev); border: 1px solid var(--border);
-    border-radius: 8px; color: var(--text); padding: 6px 10px;
-    font-family: inherit; font-size: 12.5px; outline: none; transition: border-color 0.15s;
-  }
-  input[type="text"]:focus, select:focus { border-color: var(--accent); }
-  .url-row input { flex: 1; direction: ltr; text-align: left; }
+  .url-row input { flex: 1; direction: ltr; text-align: left; padding: 9px 14px; font-size: 13px; }
 
   .drop-zone {
-    border: 2px dashed var(--border); border-radius: 9px;
-    padding: 10px 14px; text-align: center; background: rgba(11, 17, 32, 0.5);
-    cursor: pointer; transition: 0.15s;
+    border: 1.5px dashed rgba(255, 255, 255, 0.18);
+    border-radius: 13px;
+    padding: 11px 16px;
+    text-align: center;
+    background: rgba(7, 9, 19, 0.36);
+    cursor: pointer;
+    transition: all 0.18s ease;
     display: flex; align-items: center; justify-content: center; gap: 10px;
+    color: var(--text-soft);
+    font-size: 12.5px;
   }
-  .drop-zone:hover, .drop-zone.drag { border-color: var(--accent); background: rgba(56,189,248,0.06); }
-  .drop-path { color: var(--accent); font-size: 12px; direction: ltr; word-break: break-all; }
+  .drop-zone:hover, .drop-zone.drag {
+    border-color: var(--sky);
+    background: rgba(56, 189, 248, 0.08);
+    box-shadow: 0 0 24px rgba(56, 189, 248, 0.12);
+    color: #fff;
+  }
+  .drop-path { color: var(--sky); font-size: 12px; direction: ltr; word-break: break-all; font-weight: 500; }
 
-  .controls {
-    display: grid; grid-template-columns: 1.3fr 0.9fr 0.6fr 1.4fr;
-    gap: 8px; margin-top: 9px; align-items: end;
+  /* Buttons */
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--glass-inner);
+    color: var(--text-soft);
+    padding: 7px 12px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    transition: all 0.16s ease;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    white-space: nowrap;
   }
-  .field label {
-    display: flex; justify-content: space-between; align-items: center;
-    font-size: 11px; color: var(--muted); margin-bottom: 3px;
+  .btn:hover:not(:disabled) {
+    background: var(--glass-hover);
+    border-color: var(--border-bright);
+    color: #fff;
+    transform: translateY(-1px);
   }
-  .field select, .field input[type="text"] { width: 100%; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-sm { padding: 5px 10px; font-size: 11.5px; border-radius: 9px; }
 
-  .actions-row {
-    display: flex; align-items: center; gap: 9px; margin-top: 9px; flex-wrap: wrap;
+  .btn-primary {
+    background: var(--grad-primary);
+    border: none;
+    color: #070913;
+    font-weight: 700;
+    padding: 8px 20px;
+    border-radius: 12px;
+    box-shadow: 0 6px 24px rgba(99, 102, 241, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.45);
   }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--grad-primary);
+    color: #070913;
+    filter: brightness(1.09);
+    box-shadow: 0 8px 28px rgba(56, 189, 248, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+
+  .btn-translate {
+    background: var(--grad-violet);
+    border-color: rgba(168, 85, 247, 0.42);
+    color: #f3e8ff;
+  }
+  .btn-translate:hover:not(:disabled) {
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.52), rgba(56, 189, 248, 0.34));
+    border-color: rgba(196, 181, 253, 0.72);
+    color: #fff;
+  }
+
+  .btn-update {
+    background: linear-gradient(135deg, #34d399, #38bdf8);
+    border: none; color: #070913; font-weight: 700; padding: 7px 15px; border-radius: 10px;
+    box-shadow: 0 4px 16px rgba(52, 211, 153, 0.3);
+  }
+  .btn-update:hover:not(:disabled) { background: linear-gradient(135deg, #34d399, #38bdf8); color: #070913; filter: brightness(1.08); }
+
+  .btn-danger { background: rgba(251, 113, 133, 0.16); border-color: rgba(251, 113, 133, 0.48); color: #fecdd3; }
+  .btn-danger:hover:not(:disabled) { background: rgba(251, 113, 133, 0.28); color: #fff; }
+  .btn-se { background: rgba(52, 211, 153, 0.14); border-color: rgba(52, 211, 153, 0.40); color: #a7f3d0; }
+  .btn-se:hover:not(:disabled) { background: rgba(52, 211, 153, 0.26); color: #fff; }
+
+  /* Switch toggle */
   .chk-label {
-    display: inline-flex; align-items: center; gap: 5px;
+    display: inline-flex; align-items: center; gap: 7px;
     font-size: 11.5px; color: var(--muted); cursor: pointer; user-select: none; white-space: nowrap;
   }
-  .chk-label input { accent-color: var(--accent); cursor: pointer; }
+  .chk-label:hover { color: var(--text-soft); }
+  .chk-label input {
+    appearance: none; -webkit-appearance: none;
+    width: 30px; height: 17px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    position: relative; cursor: pointer; transition: all 0.18s ease; flex-shrink: 0;
+  }
+  .chk-label input::after {
+    content: ""; position: absolute; top: 2px; left: 2px;
+    width: 11px; height: 11px; border-radius: 50%; background: #e2e8f0;
+    transition: transform 0.18s ease;
+  }
+  .chk-label input:checked { background: var(--grad-primary); border-color: transparent; }
+  .chk-label input:checked::after { transform: translateX(13px); background: #070913; }
 
+  /* Translate Strip */
   .translate-bar {
-    display: flex; align-items: center; gap: 8px; margin-top: 9px; padding-top: 9px;
-    border-top: 1px solid rgba(42,57,82,0.7); flex-wrap: wrap;
+    display: flex; align-items: center; gap: 8px;
+    padding-top: 9px;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    flex-wrap: wrap;
   }
-  .translate-bar .lbl { font-size: 12px; font-weight: 600; color: #c4b5fd; white-space: nowrap; }
-  .translate-bar select { min-width: 140px; }
-  .tr-status { font-size: 11.5px; color: var(--muted); flex: 1; min-width: 160px; }
-  .tr-status.ok { color: #86efac; }
-  .tr-status.err { color: #fca5a5; }
-  .ai-panel {
-    margin-top: 8px; padding: 9px 10px; border-radius: 9px;
-    background: rgba(15,23,42,0.72); border: 1px solid rgba(139,92,246,0.35);
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+  .translate-lbl {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 12px; font-weight: 600; color: #d8b4fe; white-space: nowrap;
   }
-  .ai-panel .field.span-2 { grid-column: span 2; }
-  .ai-panel .field.span-4 { grid-column: span 4; }
-  .ai-panel .key-wrap { display: flex; gap: 5px; }
-  .ai-panel .key-wrap input { flex: 1; min-width: 0; }
-  .ai-panel .btn-icon { padding: 5px 8px; font-size: 11.5px; }
-  @media (max-width: 980px) {
-    .ai-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .ai-panel .field.span-4 { grid-column: span 2; }
-  }
+  .translate-bar select { padding: 6px 10px; font-size: 12px; }
+  .tr-status { font-size: 11.5px; color: var(--muted); flex: 1; min-width: 140px; }
+  .tr-status.ok { color: var(--emerald); }
+  .tr-status.err { color: var(--rose); }
 
-  .btn {
-    border: 1px solid var(--border); background: var(--card-2); color: var(--text);
-    padding: 6px 11px; border-radius: 8px; cursor: pointer;
-    font-family: inherit; font-size: 12px; font-weight: 600;
-    transition: 0.15s; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
-  }
-  .btn:hover:not(:disabled) { border-color: var(--accent); background: #24334d; }
-  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-  .btn-primary {
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    border: none; color: #0b1120; font-weight: 700; padding: 7px 18px;
-  }
-  .btn-primary:hover:not(:disabled) { filter: brightness(1.08); background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
-  .btn-translate {
-    background: linear-gradient(135deg, rgba(139,92,246,0.28), rgba(56,189,248,0.22));
-    border-color: rgba(139,92,246,0.6); color: #e9d5ff;
-  }
-  .btn-translate:hover:not(:disabled) { background: linear-gradient(135deg, rgba(139,92,246,0.42), rgba(56,189,248,0.34)); border-color: #c4b5fd; }
-  .btn-danger { background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.5); color: #fca5a5; }
-  .btn-danger:hover:not(:disabled) { background: rgba(239,68,68,0.28); }
-  .btn-se { background: rgba(34,197,94,0.14); border-color: rgba(34,197,94,0.45); color: #86efac; }
-  .btn-se:hover:not(:disabled) { background: rgba(34,197,94,0.25); }
-
-  .progress-wrap { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 3px; }
+  /* Sleek Progress Line */
+  .progress-wrap { display: flex; flex-direction: column; gap: 4px; }
   .status-line { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
-  .status-line.err { color: #fca5a5; }
-  .status-line.ok { color: #86efac; }
-  .progress-bar { height: 6px; border-radius: 999px; background: var(--bg-elev); overflow: hidden; border: 1px solid var(--border); }
-  .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width 0.2s ease; }
-
-  .stats-strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; }
-  .stat {
-    background: var(--card); border: 1px solid var(--border); border-radius: 9px;
-    padding: 4px 8px; display: flex; flex-direction: column; align-items: center;
+  .status-line.err { color: var(--rose); }
+  .status-line.ok { color: var(--emerald); }
+  .progress-bar {
+    height: 4px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    overflow: hidden;
   }
-  .stat .k { font-size: 10.5px; color: var(--muted); }
-  .stat .v { font-size: 13.5px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .progress-fill {
+    height: 100%; width: 0%;
+    background: var(--grad-primary);
+    border-radius: 999px;
+    transition: width 0.22s ease;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
+  }
 
-  /* Workspace split: Player + Results */
+  /* Compact Metadata Strip (auto-hidden when empty) */
+  .stats-strip {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px;
+    padding: 7px 16px;
+    border-radius: 13px;
+    background: rgba(16, 22, 40, 0.50);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--border);
+  }
+  .stat { display: inline-flex; align-items: baseline; gap: 6px; }
+  .stat .k { font-size: 11px; color: var(--muted); font-weight: 500; }
+  .stat .v { font-size: 12.5px; font-weight: 700; color: var(--sky); font-variant-numeric: tabular-nums; direction: ltr; }
+
+  /* Studio Workspace */
   .workspace {
     flex: 1; min-height: 0;
-    display: grid; grid-template-columns: 1fr; gap: 10px;
+    display: grid; grid-template-columns: 1fr; gap: 12px;
   }
   .workspace.with-player {
-    grid-template-columns: minmax(360px, 44%) 1fr;
+    grid-template-columns: minmax(380px, 45%) 1fr;
   }
 
-  /* Embedded Video Player & Fullscreen Subtitle Stage */
+  /* Embedded Video Player Card */
   .player-card {
-    display: flex; flex-direction: column; gap: 6px; padding: 8px;
-    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    display: flex; flex-direction: column; gap: 8px; padding: 10px;
     min-height: 0;
   }
   .player-title {
-    font-size: 11.5px; color: var(--muted); padding: 0 4px;
+    font-size: 11.5px; color: var(--text-soft); padding: 0 4px; font-weight: 500;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    direction: ltr; text-align: start;
+    direction: ltr; text-align: start; opacity: 0.85;
   }
   .player-stage {
-    position: relative;
-    flex: 1;
-    min-height: 220px;
-    background: #000;
-    border-radius: 9px;
-    overflow: hidden;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    position: relative; flex: 1; min-height: 220px;
+    background: #000; border-radius: 13px; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
     user-select: none;
+    border: 1px solid rgba(255, 255, 255, 0.08);
   }
-  .player-stage video {
-    width: 100%; height: 100%;
-    object-fit: contain;
-    display: block;
-    background: #000;
-    cursor: pointer;
-  }
+  .player-stage video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; cursor: pointer; }
   .player-stage.audio-only::before {
-    content: "♪";
-    position: absolute;
-    font-size: 64px;
-    color: rgba(56, 189, 248, 0.25);
+    content: ""; position: absolute; width: 72px; height: 72px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(99, 102, 241, 0.35), transparent 70%);
     pointer-events: none;
   }
 
-  /* TRUE BORDERLESS FULLSCREEN STAGE */
+  /* True Borderless Fullscreen */
   .player-stage.is-fs {
-    position: fixed !important;
-    inset: 0 !important;
-    width: 100vw !important;
-    height: 100vh !important;
-    z-index: 9999 !important;
-    border-radius: 0 !important;
-    background: #000 !important;
+    position: fixed !important; inset: 0 !important;
+    width: 100vw !important; height: 100vh !important;
+    z-index: 9999 !important; border-radius: 0 !important;
+    border: none !important; background: #000 !important;
   }
   .player-stage.is-fs.hide-ui { cursor: none; }
   .player-stage.is-fs.hide-ui .player-controls { opacity: 0; pointer-events: none; }
-  .player-stage.is-fs.hide-ui .sub-overlay { bottom: 32px; }
+  .player-stage.is-fs.hide-ui .sub-overlay { bottom: 34px; }
 
-  /* Broadcast-style Live Subtitle Overlay */
   .sub-overlay {
-    position: absolute;
-    left: 4%; right: 4%;
-    bottom: 58px;
-    text-align: center;
-    pointer-events: none;
-    z-index: 20;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
+    position: absolute; left: 4%; right: 4%; bottom: 64px;
+    text-align: center; pointer-events: none; z-index: 20;
+    display: flex; flex-direction: column; align-items: center; gap: 5px;
     transition: bottom 0.2s ease;
   }
   .sub-line {
-    display: inline-block;
-    max-width: 94%;
-    padding: 2px 10px;
-    font-weight: 700;
-    color: #fff;
-    line-height: 1.38;
-    unicode-bidi: plaintext;
-    white-space: pre-line;
-    text-shadow:
-      0 2px 4px rgba(0,0,0,0.95),
-      -1.5px -1.5px 0 #000,
-       1.5px -1.5px 0 #000,
-      -1.5px  1.5px 0 #000,
-       1.5px  1.5px 0 #000,
-       0 0 8px rgba(0,0,0,0.85);
+    display: inline-block; max-width: 92%;
+    padding: 3px 12px; border-radius: 8px;
+    background: rgba(7, 9, 19, 0.62);
+    backdrop-filter: blur(8px);
+    font-weight: 700; color: #fff; line-height: 1.42;
+    unicode-bidi: plaintext; white-space: pre-line;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
   }
-  .sub-line.secondary {
-    color: #fde68a;
-    font-weight: 600;
-    opacity: 0.96;
-  }
+  .sub-line.secondary { color: #fde68a; font-weight: 600; background: rgba(7, 9, 19, 0.50); }
 
-  /* Custom Player Controls */
   .player-controls {
-    position: absolute;
-    left: 0; right: 0; bottom: 0;
-    z-index: 30;
-    background: linear-gradient(transparent, rgba(0,0,0,0.88) 38%);
-    padding: 18px 10px 8px 10px;
-    display: flex; flex-direction: column; gap: 5px;
+    position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 30;
+    background: rgba(10, 14, 28, 0.72);
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    padding: 8px 10px 7px;
+    display: flex; flex-direction: column; gap: 6px;
     direction: ltr;
     transition: opacity 0.25s ease;
   }
-  .seek-bar {
-    width: 100%; height: 4px; accent-color: var(--accent); cursor: pointer;
-  }
-  .ctrl-row {
-    display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: #f1f5f9; flex-wrap: nowrap;
-  }
+  .seek-bar { width: 100%; height: 4px; accent-color: var(--sky); cursor: pointer; }
+  .ctrl-row { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: #f1f5f9; }
   .ctrl-btn {
-    border: none; background: rgba(255,255,255,0.1); color: #fff;
-    border-radius: 6px; padding: 3px 7px; font-size: 12px; cursor: pointer;
-    font-family: inherit; font-weight: 600; transition: 0.12s;
+    display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid transparent; background: rgba(255, 255, 255, 0.08); color: #fff;
+    border-radius: 8px; padding: 4px 7px; min-width: 28px; height: 26px;
+    font-size: 11px; cursor: pointer; font-family: inherit; font-weight: 600; transition: 0.14s;
   }
-  .ctrl-btn:hover { background: rgba(56,189,248,0.35); }
-  .ctrl-time { font-family: Consolas, monospace; font-size: 11px; color: #e2e8f0; white-space: nowrap; }
+  .ctrl-btn:hover { background: rgba(56, 189, 248, 0.26); border-color: rgba(56, 189, 248, 0.4); }
+  .ctrl-time { font-family: "Inter", Consolas, monospace; font-size: 11px; color: #cbd5e1; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .ctrl-spacer { flex: 1; }
   .ctrl-select {
-    background: rgba(15,23,42,0.85); color: #fff; border: 1px solid rgba(255,255,255,0.2);
-    border-radius: 5px; padding: 2px 4px; font-size: 11px; cursor: pointer;
+    background: rgba(7, 9, 19, 0.7); color: #fff; border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 7px; padding: 2px 6px; font-size: 11px; height: 26px; cursor: pointer;
   }
-  .vol-slider { width: 58px; accent-color: var(--accent); cursor: pointer; }
+  .vol-slider { width: 56px; accent-color: var(--sky); cursor: pointer; }
 
-  /* Results card */
-  .results {
-    min-height: 0; display: flex; flex-direction: column; gap: 8px;
-  }
-  .results-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .results-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-  .search-input { width: 150px; padding: 5px 9px !important; font-size: 12px !important; }
+  /* Results Studio Card */
+  .results { min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
+  .results-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .results-tools { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+  .search-input { width: 155px; padding: 6px 11px !important; font-size: 12px !important; border-radius: 999px !important; }
   .export-btns { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+  .export-group {
+    display: inline-flex; padding: 2px; gap: 2px; border-radius: 10px;
+    background: rgba(7, 9, 19, 0.45); border: 1px solid var(--border);
+  }
+  .export-group .btn { border: none; background: transparent; padding: 4px 8px; border-radius: 8px; font-size: 11px; }
+  .export-group .btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.10); transform: none; }
 
   .results-body {
-    flex: 1; min-height: 0; background: var(--bg-elev);
-    border: 1px solid var(--border); border-radius: 10px; overflow: auto;
+    flex: 1; min-height: 0;
+    background: rgba(7, 9, 19, 0.42);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 13px; overflow: auto;
   }
+  .results-body::-webkit-scrollbar { width: 7px; height: 7px; }
+  .results-body::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 999px; }
+  .results-body::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); }
+
   table { width: 100%; border-collapse: collapse; }
   thead th {
-    position: sticky; top: 0; background: var(--card-2);
-    border-bottom: 1px solid var(--border); padding: 6px 8px;
-    font-size: 11.5px; color: var(--muted); text-align: start; z-index: 1;
+    position: sticky; top: 0;
+    background: rgba(14, 19, 36, 0.90);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 8px 10px; font-size: 11px; font-weight: 600;
+    color: var(--muted); text-align: start; z-index: 1;
+    letter-spacing: 0.02em;
   }
-  tbody td {
-    padding: 5px 8px; border-bottom: 1px solid rgba(42,57,82,0.45);
-    vertical-align: top; font-size: 12.5px;
-  }
-  tbody tr:hover { background: rgba(56,189,248,0.05); }
-  tbody tr.active-cue { background: rgba(56,189,248,0.16) !important; }
-  td.col-id { width: 42px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; }
+  tbody td { padding: 8px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.045); vertical-align: top; font-size: 13px; }
+  tbody tr { transition: background 0.14s ease; }
+  tbody tr:hover { background: rgba(255, 255, 255, 0.035); }
+  tbody tr.active-cue { background: rgba(56, 189, 248, 0.14) !important; box-shadow: inset 3px 0 0 var(--sky); }
+  [dir="rtl"] tbody tr.active-cue { box-shadow: inset -3px 0 0 var(--sky); }
+
+  td.col-id { width: 42px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; font-size: 11.5px; }
   td.col-ts {
-    width: 112px; color: var(--accent); font-family: Consolas, "Courier New", monospace;
-    font-size: 11px; direction: ltr; text-align: center; white-space: nowrap; cursor: pointer;
+    width: 82px; color: var(--sky); font-family: "Inter", Consolas, monospace;
+    font-size: 11.5px; font-weight: 600; white-space: nowrap; direction: ltr; text-align: center;
+    cursor: pointer; font-variant-numeric: tabular-nums;
   }
-  td.col-ts:hover { text-decoration: underline; color: #7dd3fc; }
-  td.col-txt, td.col-tr {
-    unicode-bidi: plaintext; text-align: start; outline: none; border-radius: 4px; cursor: text;
+  td.col-ts:hover { color: #7dd3fc; text-decoration: underline; }
+  td.col-txt, td.col-tr { unicode-bidi: plaintext; outline: none; border-radius: 6px; line-height: 1.5; }
+  td.col-txt:focus, td.col-tr:focus { background: rgba(56, 189, 248, 0.08); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35); }
+  td.col-tr { color: #e0f2fe; font-weight: 500; }
+
+  .plain-view, .srt-view {
+    padding: 16px; white-space: pre-wrap; font-size: 13px; line-height: 1.7; color: #dbeafe;
   }
-  td.col-tr { color: #fde68a; border-inline-start: 1px solid rgba(42,57,82,0.5); }
-  td.col-txt:focus, td.col-tr:focus {
-    background: rgba(56, 189, 248, 0.08);
-    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.5);
-  }
-  .plain-view { padding: 14px; white-space: pre-wrap; unicode-bidi: plaintext; font-size: 13.5px; line-height: 1.8; }
-  .srt-view {
-    padding: 14px; white-space: pre-wrap; font-family: Consolas, "Courier New", monospace;
-    font-size: 12px; direction: ltr; text-align: left; color: #cbd5e1;
-  }
+  .srt-view { font-family: Consolas, "Courier New", monospace; font-size: 12px; direction: ltr; text-align: left; }
+
   .empty {
     height: 100%; display: flex; flex-direction: column; align-items: center;
-    justify-content: center; color: var(--muted); gap: 6px; font-size: 13px; padding: 30px; text-align: center;
+    justify-content: center; color: var(--muted); gap: 8px; padding: 36px; text-align: center;
   }
+  .empty-icon {
+    width: 58px; height: 58px; border-radius: 18px;
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(99, 102, 241, 0.18));
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    display: flex; align-items: center; justify-content: center;
+    color: var(--sky); margin-bottom: 4px;
+    box-shadow: 0 10px 30px rgba(99, 102, 241, 0.18);
+  }
+  .empty-title { font-size: 15px; font-weight: 700; color: var(--text); }
+  .empty-hint { font-size: 12px; color: var(--muted); max-width: 380px; }
+
+  /* Frosted Slide-Over Settings Drawer */
+  .drawer-backdrop {
+    position: fixed; inset: 0; z-index: 800;
+    background: rgba(3, 5, 12, 0.52);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    transition: opacity 0.2s ease;
+  }
+  .settings-drawer {
+    position: fixed; top: 12px; bottom: 12px; inset-inline-end: 12px;
+    width: 390px; max-width: calc(100vw - 24px);
+    z-index: 810;
+    background: rgba(13, 18, 34, 0.88);
+    backdrop-filter: blur(28px) saturate(165%);
+    -webkit-backdrop-filter: blur(28px) saturate(165%);
+    border: 1px solid var(--border-bright);
+    border-radius: 20px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .drawer-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 15px 18px; border-bottom: 1px solid var(--border);
+  }
+  .drawer-head h2 { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .drawer-body {
+    flex: 1; overflow-y: auto; padding: 14px 18px 20px;
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .drawer-section {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 14px; padding: 13px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .drawer-sec-title { font-size: 11.5px; font-weight: 700; color: var(--sky); letter-spacing: 0.02em; }
+  .drawer-grid-2 { display: grid; grid-template-columns: 1.3fr 0.7fr; gap: 8px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 11px; color: var(--muted); font-weight: 500; }
+  .field select, .field input { width: 100%; }
+  .key-wrap { display: flex; gap: 6px; }
+  .key-wrap input { flex: 1; min-width: 0; }
+  .env-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .badge {
+    font-size: 11px; padding: 4px 10px; border-radius: 999px;
+    background: var(--glass-inner); border: 1px solid var(--border); color: var(--muted);
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .badge.ok { color: #a7f3d0; border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.12); }
+  .badge.miss { color: #fecdd3; border-color: rgba(251, 113, 133, 0.35); background: rgba(251, 113, 133, 0.12); }
+
   .hidden { display: none !important; }
+
   .toast {
-    position: fixed; bottom: 18px; inset-inline-end: 18px;
-    background: var(--card-2); border: 1px solid var(--accent); color: var(--text);
-    padding: 8px 14px; border-radius: 10px; font-size: 12.5px;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
-    opacity: 0; transform: translateY(8px); transition: 0.2s; pointer-events: none; z-index: 10000;
+    position: fixed; bottom: 20px; inset-inline-end: 20px;
+    background: rgba(16, 23, 42, 0.88);
+    backdrop-filter: blur(18px);
+    border: 1px solid rgba(56, 189, 248, 0.48);
+    color: var(--text);
+    padding: 9px 15px; border-radius: 12px; font-size: 12.5px; font-weight: 500;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
+    opacity: 0; transform: translateY(10px); transition: all 0.2s ease;
+    pointer-events: none; z-index: 10000;
   }
   .toast.show { opacity: 1; transform: translateY(0); }
+
+  @media (max-width: 980px) {
+    .workspace.with-player { grid-template-columns: 1fr; }
+    .player-stage { min-height: 200px; max-height: 290px; }
+  }
 </style>
 </head>
 <body>
+<div class="ambient-bg">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+</div>
+
 <div class="app">
   <header>
     <div class="brand">
@@ -417,16 +624,27 @@
         <svg viewBox="0 0 24 24"><rect x="3" y="9" width="2.4" height="6" rx="1.2"/><rect x="7.5" y="6" width="2.4" height="12" rx="1.2"/><rect x="12" y="3" width="2.4" height="18" rx="1.2"/><rect x="16.5" y="7" width="2.4" height="10" rx="1.2"/><rect x="20.5" y="9.5" width="2" height="5" rx="1"/></svg>
       </div>
       <div>
-        <h1>TinyASR Studio <span id="appVersion" style="font-size:11px;font-weight:500;color:var(--accent)">v0.3.2</span></h1>
+        <div class="brand-title">
+          <h1>TinyASR Studio</h1>
+          <span id="appVersion" class="ver-pill">v0.4.0</span>
+        </div>
         <p id="subTitle">Offline speech-to-text + translation • Video Player • CPU-only</p>
       </div>
     </div>
-    <div class="env-badges">
-      <span id="badgeFfmpeg" class="badge">ffmpeg</span>
-      <span id="badgeYtdlp" class="badge">yt-dlp</span>
-      <span id="badgeSe" class="badge hidden">Subtitle Edit</span>
-      <span id="badgeModels" class="badge btn" onclick="send({cmd:'open_models_dir'})">Models</span>
-      <span id="badgeUpdate" class="badge btn" onclick="checkForUpdates(true)">↻ Updates</span>
+
+    <div class="header-actions">
+      <button id="badgeModels" class="chip-btn" onclick="send({cmd:'open_models_dir'})">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        <span id="badgeModelsText">Models</span>
+      </button>
+      <button id="badgeUpdate" class="chip-btn" onclick="checkForUpdates(true)">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        <span id="badgeUpdateText">Updates</span>
+      </button>
+      <button id="btnOpenSettings" class="chip-btn" onclick="openSettingsDrawer()">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="#070913"/><circle cx="15" cy="12" r="2" fill="#070913"/><circle cx="11" cy="18" r="2" fill="#070913"/></svg>
+        <span id="btnOpenSettingsText">Settings</span>
+      </button>
       <div class="lang-toggle">
         <button id="uiEn" class="active" onclick="setUiLang('en')">EN</button>
         <button id="uiAr" onclick="setUiLang('ar')">عربي</button>
@@ -449,76 +667,64 @@
     <div class="update-actions">
       <button id="btnUpdateNow" class="btn btn-update" onclick="startAppUpdate()">Update Now</button>
       <button id="btnUpdateCancel" class="btn btn-danger hidden" onclick="cancelAppUpdate()">Cancel</button>
-      <button id="btnUpdateGithub" class="btn" onclick="openUpdateReleasePage()">GitHub</button>
-      <button id="btnUpdateLater" class="btn" onclick="dismissUpdateBanner()">Later</button>
+      <button id="btnUpdateGithub" class="btn btn-sm" onclick="openUpdateReleasePage()">GitHub</button>
+      <button id="btnUpdateLater" class="btn btn-sm" onclick="dismissUpdateBanner()">Later</button>
     </div>
   </div>
 
   <div id="missingBanner" class="banner hidden"></div>
 
-  <section class="card">
-    <div class="input-header">
-      <div class="tabs">
-        <button class="tab active" id="tabUrl" onclick="setInputMode('url')">Video URL</button>
-        <button class="tab" id="tabFile" onclick="setInputMode('file')">Local File</button>
+  <!-- Primary Frosted Input & Studio Dock -->
+  <section class="glass studio-dock">
+    <div class="dock-top">
+      <div class="segmented">
+        <button class="tab active" id="tabUrl" onclick="setInputMode('url')">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <span id="tabUrlText">Video URL</span>
+        </button>
+        <button class="tab" id="tabFile" onclick="setInputMode('file')">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          <span id="tabFileText">Local File</span>
+        </button>
       </div>
-      <label class="chk-label" id="lblDownloadVideoWrap">
-        <input type="checkbox" id="chkDownloadVideo" checked onchange="persistConfig()" />
-        <span id="lblDownloadVideo">Download video for playback (720p)</span>
-      </label>
+
+      <div class="lang-inline">
+        <select id="langSelect" onchange="persistConfig()"></select>
+        <span id="langHint" class="lang-hint"></span>
+      </div>
+
+      <div class="dock-spacer"></div>
+
+      <button class="btn btn-danger hidden" id="btnCancel" onclick="send({cmd:'cancel'})">Cancel</button>
+      <button class="btn btn-primary" id="btnStart" onclick="startTranscription()">
+        <svg class="ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg>
+        <span id="btnStartText">Transcribe</span>
+      </button>
     </div>
 
     <div id="paneUrl" class="url-row">
       <input type="text" id="urlInput" placeholder="https://www.youtube.com/watch?v=..." />
-      <button class="btn" id="btnPaste" onclick="pasteUrl()">Paste</button>
-      <button class="btn" id="btnClear" onclick="document.getElementById('urlInput').value=''">Clear</button>
+      <button class="btn" id="btnPaste" onclick="pasteUrl()">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <span id="btnPasteText">Paste</span>
+      </button>
+      <button class="btn" id="btnClear" onclick="document.getElementById('urlInput').value=''">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        <span id="btnClearText">Clear</span>
+      </button>
     </div>
 
     <div id="paneFile" class="drop-zone hidden" onclick="send({cmd:'pick_file'})">
-      <span id="dropLabel">Drop a video or audio file here, or click to browse</span>
+      <svg class="ico" viewBox="0 0 24 24" style="color:var(--sky)"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      <span id="dropLabel">Drop a video, audio, or SRT/VTT subtitle file here, or click to browse</span>
       <span id="selectedFilePath" class="drop-path hidden"></span>
     </div>
 
-    <div class="controls">
-      <div class="field">
-        <label><span id="lblLang">Language</span><span id="langHint" style="color:var(--accent);font-size:10.5px"></span></label>
-        <select id="langSelect" onchange="persistConfig()"></select>
-      </div>
-      <div class="field">
-        <label id="lblBeam">Quality / Speed</label>
-        <select id="beamSelect" onchange="persistConfig()">
-          <option value="4" selected>High accuracy (Beam 4)</option>
-          <option value="1">Fastest (Beam 1)</option>
-        </select>
-      </div>
-      <div class="field">
-        <label id="lblThreads">CPU Threads</label>
-        <select id="threadsSelect" onchange="persistConfig()"></select>
-      </div>
-      <div class="field">
-        <label id="lblHotwords">Hotwords / Names (optional)</label>
-        <input type="text" id="hotwordsInput" placeholder="e.g. Kubernetes, OpenAI, PyTorch..." style="direction:ltr;text-align:left;" onchange="persistConfig()" />
-      </div>
-    </div>
-
-    <div class="actions-row">
-      <button class="btn btn-primary" id="btnStart" onclick="startTranscription()">Transcribe</button>
-      <button class="btn btn-danger hidden" id="btnCancel" onclick="send({cmd:'cancel'})">Cancel</button>
-      <label class="chk-label">
-        <input type="checkbox" id="chkMerge" checked onchange="persistConfig()" />
-        <span id="lblMerge">Smart Subtitle Merge</span>
-      </label>
-      <div class="progress-wrap">
-        <div class="status-line" id="statusLine">
-          <span id="statusMsg">Ready.</span>
-          <span id="statusPct">0%</span>
-        </div>
-        <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
-      </div>
-    </div>
-
     <div class="translate-bar">
-      <span class="lbl" id="lblTranslate">Translation:</span>
+      <span class="translate-lbl">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
+        <span id="lblTranslate">Translation</span>
+      </span>
       <select id="trEngineSelect" onchange="onTranslateEngineChange()">
         <option value="google" selected>Google Translate (Direct • Free)</option>
         <option value="ai">AI / LLM (Gemini / Ollama / LM Studio)</option>
@@ -526,61 +732,40 @@
       </select>
       <select id="trLangSelect" onchange="persistConfig()"></select>
       <button class="btn btn-translate" id="btnTranslate" onclick="startTranslation()" disabled>Translate Now</button>
-      <button class="btn hidden" id="btnAiSettings" onclick="toggleAiPanel()">⚙ AI</button>
+      <button class="btn btn-sm hidden" id="btnAiSettings" onclick="openSettingsDrawer('ai')">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span id="btnAiSettingsText">AI Setup</span>
+      </button>
       <label class="chk-label">
         <input type="checkbox" id="chkAutoTr" onchange="persistConfig()" />
-        <span id="lblAutoTr">Auto-translate after transcription</span>
+        <span id="lblAutoTr">Auto-translate</span>
       </label>
       <span class="tr-status" id="trStatus"></span>
     </div>
 
-    <div id="aiSettingsPanel" class="ai-panel hidden">
-      <div class="field">
-        <label id="lblAiProvider">Provider</label>
-        <select id="aiProviderSelect" onchange="onAiProviderChange()">
-          <option value="gemini">Google Gemini</option>
-          <option value="openai">OpenAI</option>
-          <option value="deepseek">DeepSeek</option>
-          <option value="groq">Groq</option>
-          <option value="ollama">Ollama (Local Offline)</option>
-          <option value="lmstudio">LM Studio (Local Offline)</option>
-          <option value="custom">Custom (OpenAI-compatible)</option>
-        </select>
+    <div class="progress-wrap">
+      <div class="status-line" id="statusLine">
+        <span id="statusMsg">Ready.</span>
+        <span id="statusPct">0%</span>
       </div>
-      <div class="field">
-        <label id="lblAiModel">Model</label>
-        <input type="text" id="aiModelInput" placeholder="gemini-2.5-flash" style="direction:ltr;text-align:left;" onchange="persistConfig()" />
-      </div>
-      <div class="field span-2">
-        <label id="lblAiKey">API Key</label>
-        <div class="key-wrap">
-          <input type="password" id="aiKeyInput" placeholder="Paste API key..." style="direction:ltr;text-align:left;" onchange="persistConfig()" />
-          <button type="button" class="btn btn-icon" id="btnToggleKey" onclick="toggleAiKeyVisibility()" title="Show/Hide">👁</button>
-        </div>
-      </div>
-      <div class="field span-2">
-        <label id="lblAiBaseUrl">Base URL</label>
-        <input type="text" id="aiBaseUrlInput" placeholder="https://..." style="direction:ltr;text-align:left;" onchange="persistConfig()" />
-      </div>
-      <div class="field span-2">
-        <label id="lblAiContext">Context / Glossary (optional)</label>
-        <input type="text" id="aiContextInput" placeholder="Character names, gender, tone (e.g. Ali = male, formal Arabic)..." onchange="persistConfig()" />
-      </div>
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
     </div>
   </section>
 
-  <section class="stats-strip">
+  <!-- Compact Glass Metadata Bar (shown once media/cues exist) -->
+  <section class="stats-strip hidden" id="statsStrip">
     <div class="stat"><span class="k" id="kDur">Duration</span><span class="v" id="stDur">—</span></div>
-    <div class="stat"><span class="k" id="kLoad">Model Load</span><span class="v" id="stLoad">—</span></div>
-    <div class="stat"><span class="k" id="kDecode">Decode Time</span><span class="v" id="stDecode">—</span></div>
+    <div class="stat"><span class="k" id="kLoad">Load</span><span class="v" id="stLoad">—</span></div>
+    <div class="stat"><span class="k" id="kDecode">Decode</span><span class="v" id="stDecode">—</span></div>
     <div class="stat"><span class="k" id="kRtf">Speed</span><span class="v" id="stRtf">—</span></div>
     <div class="stat"><span class="k" id="kCues">Cues</span><span class="v" id="stCues">0</span></div>
     <div class="stat"><span class="k" id="kWords">Words</span><span class="v" id="stWords">0</span></div>
   </section>
 
+  <!-- Main Studio Workspace -->
   <div class="workspace" id="workspace">
-    <!-- Embedded Video Player with Fullscreen Subtitle Overlay -->
-    <div class="player-card hidden" id="playerCard">
+    <!-- Embedded Video Player with Glass Fullscreen Subtitle Overlay -->
+    <div class="glass player-card hidden" id="playerCard">
       <div class="player-title" id="playerTitle"></div>
       <div class="player-stage" id="playerStage">
         <video id="videoEl" playsinline></video>
@@ -588,9 +773,13 @@
         <div class="player-controls" id="playerControls">
           <input type="range" id="seekBar" class="seek-bar" min="0" max="1000" value="0" />
           <div class="ctrl-row">
-            <button class="ctrl-btn" id="btnPlay" title="Play / Pause (Space)">▶</button>
+            <button class="ctrl-btn" id="btnPlay" title="Play / Pause (Space)">
+              <svg id="icoPlay" class="ico ico-sm" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg>
+            </button>
             <span class="ctrl-time" id="ctrlTime">00:00 / 00:00</span>
-            <button class="ctrl-btn" id="btnMute" title="Mute">🔊</button>
+            <button class="ctrl-btn" id="btnMute" title="Mute">
+              <svg id="icoMute" class="ico ico-sm" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </button>
             <input type="range" id="volSlider" class="vol-slider" min="0" max="1" step="0.05" value="1" />
             <div class="ctrl-spacer"></div>
             <select id="speedSelect" class="ctrl-select" title="Speed">
@@ -608,44 +797,52 @@
             </select>
             <button class="ctrl-btn" id="btnFontDown" title="Smaller subtitles">A-</button>
             <button class="ctrl-btn" id="btnFontUp" title="Larger subtitles">A+</button>
-            <button class="ctrl-btn" id="btnFullscreen" title="Fullscreen (F)">⛶</button>
+            <button class="ctrl-btn" id="btnFullscreen" title="Fullscreen (F)">
+              <svg id="icoFs" class="ico ico-sm" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            </button>
           </div>
         </div>
       </div>
     </div>
 
     <!-- Transcript & Translation Results -->
-    <section class="card results">
+    <section class="glass results">
       <div class="results-head">
         <div class="results-tools">
-          <div class="tabs">
+          <div class="segmented">
             <button class="tab active" id="vTabTable" onclick="setView('table')">Timeline</button>
-            <button class="tab" id="vTabText" onclick="setView('text')">Plain Text</button>
+            <button class="tab" id="vTabText" onclick="setView('text')">Text</button>
             <button class="tab" id="vTabSrt" onclick="setView('srt')">SRT</button>
           </div>
           <input type="text" id="searchInput" class="search-input" placeholder="Search..." oninput="applyFilter()" />
-          <button class="btn" id="btnLoadSub" onclick="send({cmd:'pick_subtitle'})">Load SRT/VTT</button>
-          <button class="btn hidden" id="btnTogglePlayer" onclick="togglePlayer()">Video</button>
+          <button class="btn btn-sm" id="btnLoadSub" onclick="send({cmd:'pick_subtitle'})">Load SRT/VTT</button>
+          <button class="btn btn-sm hidden" id="btnTogglePlayer" onclick="togglePlayer()">Video</button>
         </div>
+
         <div class="export-btns">
-          <select id="exportVariant" style="padding:5px 7px;font-size:11.5px;" onchange="refreshViews()">
+          <select id="exportVariant" style="padding:5px 9px;font-size:11.5px;" onchange="refreshViews()">
             <option value="original">Original</option>
             <option value="translated">Translated</option>
             <option value="bilingual">Bilingual</option>
           </select>
-          <button class="btn" id="btnCopy" onclick="copyAll()" disabled>Copy</button>
-          <button class="btn" id="btnSaveSrt" onclick="exportFile('srt')" disabled>SRT</button>
-          <button class="btn" id="btnSaveVtt" onclick="exportFile('vtt')" disabled>VTT</button>
-          <button class="btn" id="btnSaveTxt" onclick="exportFile('txt')" disabled>TXT</button>
-          <button class="btn" id="btnSaveJson" onclick="exportFile('json')" disabled>JSON</button>
-          <button class="btn btn-se" id="btnOpenSe" onclick="openSe()" disabled>Subtitle Edit</button>
+          <div class="export-group">
+            <button class="btn" id="btnCopy" onclick="copyAll()" disabled>Copy</button>
+            <button class="btn" id="btnSaveSrt" onclick="exportFile('srt')" disabled>SRT</button>
+            <button class="btn" id="btnSaveVtt" onclick="exportFile('vtt')" disabled>VTT</button>
+            <button class="btn" id="btnSaveTxt" onclick="exportFile('txt')" disabled>TXT</button>
+            <button class="btn" id="btnSaveJson" onclick="exportFile('json')" disabled>JSON</button>
+          </div>
+          <button class="btn btn-sm btn-se" id="btnOpenSe" onclick="openSe()" disabled>Subtitle Edit</button>
         </div>
       </div>
 
       <div class="results-body" id="resultsBody">
         <div class="empty" id="emptyState">
-          <div id="emptyTitle">No transcript yet</div>
-          <div id="emptyHint" style="font-size:11.5px">Subtitles stream live and sync with the video player (including fullscreen).</div>
+          <div class="empty-icon">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+          </div>
+          <div class="empty-title" id="emptyTitle">No transcript yet</div>
+          <div class="empty-hint" id="emptyHint">Subtitles stream live and sync with the video player (including fullscreen).</div>
           <button class="btn" id="btnEmptyLoadSub" style="margin-top:8px" onclick="send({cmd:'pick_subtitle'})">Upload Subtitle File (SRT / VTT)</button>
         </div>
 
@@ -667,14 +864,115 @@
     </section>
   </div>
 </div>
+
+<!-- Frosted Slide-Over Settings Drawer -->
+<div id="settingsBackdrop" class="drawer-backdrop hidden" onclick="closeSettingsDrawer()"></div>
+<aside id="settingsDrawer" class="settings-drawer hidden">
+  <div class="drawer-head">
+    <h2>
+      <svg class="ico" viewBox="0 0 24 24" style="color:var(--sky)"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="#070913"/><circle cx="15" cy="12" r="2" fill="#070913"/><circle cx="11" cy="18" r="2" fill="#070913"/></svg>
+      <span id="settingsTitle">Settings</span>
+    </h2>
+    <button class="btn btn-sm" onclick="closeSettingsDrawer()" id="btnCloseSettings">Done</button>
+  </div>
+  <div class="drawer-body">
+    <div class="drawer-section">
+      <div class="drawer-sec-title" id="secAsr">Transcription Engine</div>
+      <div class="drawer-grid-2">
+        <div class="field">
+          <label id="lblBeam">Quality / Speed</label>
+          <select id="beamSelect" onchange="persistConfig()">
+            <option value="4" selected>High accuracy (Beam 4)</option>
+            <option value="1">Fastest (Beam 1)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label id="lblThreads">CPU Threads</label>
+          <select id="threadsSelect" onchange="persistConfig()"></select>
+        </div>
+      </div>
+      <div class="field">
+        <label id="lblHotwords">Hotwords / Names (optional)</label>
+        <input type="text" id="hotwordsInput" placeholder="e.g. Kubernetes, OpenAI, PyTorch..." style="direction:ltr;text-align:left;" onchange="persistConfig()" />
+      </div>
+      <label class="chk-label">
+        <input type="checkbox" id="chkMerge" checked onchange="persistConfig()" />
+        <span id="lblMerge">Smart Subtitle Merge</span>
+      </label>
+      <label class="chk-label" id="lblDownloadVideoWrap">
+        <input type="checkbox" id="chkDownloadVideo" checked onchange="persistConfig()" />
+        <span id="lblDownloadVideo">Download video for playback (720p)</span>
+      </label>
+    </div>
+
+    <div class="drawer-section" id="aiSettingsPanel">
+      <div class="drawer-sec-title" id="secAi">AI Translation (LLM)</div>
+      <div class="field">
+        <label id="lblAiProvider">Provider</label>
+        <select id="aiProviderSelect" onchange="onAiProviderChange()">
+          <option value="gemini">Google Gemini</option>
+          <option value="openai">OpenAI</option>
+          <option value="deepseek">DeepSeek</option>
+          <option value="groq">Groq</option>
+          <option value="ollama">Ollama (Local Offline)</option>
+          <option value="lmstudio">LM Studio (Local Offline)</option>
+          <option value="custom">Custom (OpenAI-compatible)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label id="lblAiModel">Model</label>
+        <input type="text" id="aiModelInput" placeholder="gemini-2.5-flash" style="direction:ltr;text-align:left;" onchange="persistConfig()" />
+      </div>
+      <div class="field">
+        <label id="lblAiKey">API Key</label>
+        <div class="key-wrap">
+          <input type="password" id="aiKeyInput" placeholder="Paste API key..." style="direction:ltr;text-align:left;" onchange="persistConfig()" />
+          <button type="button" class="btn btn-sm" id="btnToggleKey" onclick="toggleAiKeyVisibility()" title="Show/Hide">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="field">
+        <label id="lblAiBaseUrl">Base URL</label>
+        <input type="text" id="aiBaseUrlInput" placeholder="https://..." style="direction:ltr;text-align:left;" onchange="persistConfig()" />
+      </div>
+      <div class="field">
+        <label id="lblAiContext">Context / Glossary (optional)</label>
+        <input type="text" id="aiContextInput" placeholder="Character names, gender, tone..." onchange="persistConfig()" />
+      </div>
+    </div>
+
+    <div class="drawer-section">
+      <div class="drawer-sec-title" id="secEnv">Environment & Tools</div>
+      <div class="env-row">
+        <span id="badgeFfmpeg" class="badge">ffmpeg</span>
+        <span id="badgeYtdlp" class="badge">yt-dlp</span>
+        <span id="badgeSe" class="badge hidden">Subtitle Edit</span>
+      </div>
+    </div>
+  </div>
+</aside>
+
 <div class="toast" id="toast"></div>
 
 <script>
+const SVG_PLAY = '<polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/>';
+const SVG_PAUSE = '<rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/>';
+const SVG_VOL_ON = '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>';
+const SVG_VOL_OFF = '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>';
+const SVG_FS_ENTER = '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>';
+const SVG_FS_EXIT = '<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>';
+
 const I18N = {
   en: {
     dir: "ltr",
-    subTitle: "Offline speech-to-text + translation • Video Player • CPU-only",
+    subTitle: "Offline speech-to-text • 3 translators • Video Studio",
     models: "Models",
+    settings: "Settings",
+    done: "Done",
+    secAsr: "Transcription Engine",
+    secAi: "AI Translation (LLM)",
+    secEnv: "Environment & Tools",
     tabUrl: "Video URL",
     tabFile: "Local File",
     downloadVideo: "Download video for playback (720p)",
@@ -691,33 +989,33 @@ const I18N = {
     btnStart: "Transcribe",
     btnCancel: "Cancel",
     lblMerge: "Smart Subtitle Merge",
-    lblTranslate: "Translation:",
-    trEngGoogle: "Google Translate (Direct • Free)",
-    trEngAi: "AI / LLM (Gemini / Ollama / LM Studio)",
+    lblTranslate: "Translate",
+    trEngGoogle: "Google (Free)",
+    trEngAi: "AI / LLM (Gemini / Ollama)",
     trEngOffline: "Offline (fxtranslate)",
-    btnAiSettings: "⚙ AI",
+    btnAiSettings: "AI Setup",
     lblAiProvider: "Provider",
     lblAiModel: "Model",
     lblAiKey: "API Key",
     lblAiBaseUrl: "Base URL",
     lblAiContext: "Context / Glossary (optional)",
     aiKeyPhCloud: "Paste API key...",
-    aiKeyPhLocal: "Not required for local Ollama / LM Studio",
-    aiCtxPh: "Character names, gender, tone (e.g. Ali = male, natural Arabic)...",
-    btnTranslate: "Translate Now",
-    lblAutoTr: "Auto-translate after transcription",
-    ready: "Ready. Enter a URL or choose a file to start.",
-    kDur: "Duration", kLoad: "Model Load", kDecode: "Decode Time", kRtf: "Speed", kCues: "Cues", kWords: "Words",
+    aiKeyPhLocal: "Optional for local Ollama / LM Studio",
+    aiCtxPh: "Character names, gender, tone...",
+    btnTranslate: "Translate",
+    lblAutoTr: "Auto",
+    ready: "Ready. Paste a link or drop a file to start.",
+    kDur: "Duration", kLoad: "Load", kDecode: "Decode", kRtf: "Speed", kCues: "Cues", kWords: "Words",
     vTabTable: "Timeline", vTabText: "Text", vTabSrt: "SRT",
-    searchPh: "Search...",
+    searchPh: "Search cues...",
     btnCopy: "Copy", openSe: "Subtitle Edit", openSrt: "Open SRT",
     btnLoadSub: "Load SRT/VTT",
     btnEmptyLoadSub: "Upload Subtitle File (SRT / VTT)",
     subLoadedToast: (n, name, lang) => `Loaded ${n} cues from ${name} (${lang})`,
     subLoadedStatus: (name, lang, n) => `Loaded ${name} • ${lang} • ${n} cues`,
-    emptyTitle: "No transcript yet",
-    emptyHint: "Subtitles stream live and sync with the video player (including fullscreen).",
-    thTime: "Time", thText: "Original (click to edit)", thTr: "Translation (click to edit)",
+    emptyTitle: "Ready when you are",
+    emptyHint: "Paste a YouTube link or drop a media file to stream live subtitles synced with the player.",
+    thTime: "Time", thText: "Original", thTr: "Translation",
     needUrl: "Please enter a video URL first.",
     needFile: "Please select a video or audio file first.",
     copied: "Copied to clipboard.",
@@ -727,13 +1025,13 @@ const I18N = {
     allThreads: (n) => `${n} (All)`,
     missingFfmpeg: "ffmpeg is required to decode media. Install: ",
     missingYtdlp: "yt-dlp is optional (for URL downloads). Install: ",
-    detected: (l, p) => `Detected: ${l} (${p}%)`,
+    detected: (l, p) => `${l} (${p}%)`,
     starting: "Starting...",
     doneStatus: (l, s, r) => `Done (${l}) in ${s}s • ${r}×`,
     playerShow: "Show Video", playerHide: "Hide Video",
     varOrig: "Original", varTr: "Translated", varBi: "Bilingual",
     subBoth: "Both", subTr: "Translated", subOrig: "Original", subOff: "Off",
-    updates: "↻ Updates",
+    updates: "Updates",
     checkingUpdates: "Checking for updates...",
     updateAvailable: (tag) => `New update available: ${tag}`,
     updateNow: "Update Now",
@@ -745,14 +1043,19 @@ const I18N = {
   },
   ar: {
     dir: "rtl",
-    subTitle: "تفريغ وترجمة أوفلاين + مشغّل فيديو بملء الشاشة • بدون GPU",
+    subTitle: "تفريغ وترجمة أوفلاين • 3 محركات ترجمة • استوديو فيديو",
     models: "النماذج",
+    settings: "الإعدادات",
+    done: "تم",
+    secAsr: "محرك التفريغ الصوتي",
+    secAi: "ترجمة الذكاء الاصطناعي (AI)",
+    secEnv: "البيئة والأدوات",
     tabUrl: "رابط فيديو",
     tabFile: "ملف محلي",
     downloadVideo: "تحميل الفيديو للمشاهدة داخل التطبيق (720p)",
     paste: "لصق",
     clear: "مسح",
-    dropLabel: "اسحب ملف فيديو أو صوت أو ترجمة (SRT/VTT) وأفلته هنا، أو اضغط للاختيار",
+    dropLabel: "اسحب فيديو أو صوت أو ملف ترجمة (SRT/VTT) وأفلته هنا، أو اضغط للاختيار",
     lblLang: "اللغة",
     lblBeam: "الدقة / السرعة",
     beam4: "دقة عالية (Beam 4)",
@@ -763,33 +1066,33 @@ const I18N = {
     btnStart: "بدء التفريغ",
     btnCancel: "إلغاء",
     lblMerge: "دمج الأسطر القصيرة ذكياً",
-    lblTranslate: "الترجمة:",
-    trEngGoogle: "Google Translate (مباشر • مجاني)",
-    trEngAi: "ذكاء اصطناعي AI (Gemini / Ollama / LM Studio)",
-    trEngOffline: "أوفلاين خفيف (fxtranslate)",
-    btnAiSettings: "⚙ إعدادات AI",
+    lblTranslate: "الترجمة",
+    trEngGoogle: "Google (مجاني)",
+    trEngAi: "ذكاء اصطناعي (Gemini / Ollama)",
+    trEngOffline: "أوفلاين (fxtranslate)",
+    btnAiSettings: "إعداد AI",
     lblAiProvider: "المزوّد",
     lblAiModel: "النموذج",
     lblAiKey: "مفتاح API",
     lblAiBaseUrl: "رابط الخادم (Base URL)",
     lblAiContext: "سياق / قاموس أسماء (اختياري)",
     aiKeyPhCloud: "ألصق مفتاح API هنا...",
-    aiKeyPhLocal: "غير مطلوب مع Ollama / LM Studio المحلي",
+    aiKeyPhLocal: "اختياري مع Ollama / LM Studio",
     aiCtxPh: "أسماء الشخصيات، التذكير والتأنيث، نبرة الحوار...",
-    btnTranslate: "ترجمة الآن",
-    lblAutoTr: "ترجمة تلقائية بعد التفريغ",
-    ready: "جاهز. أدخل رابطاً أو اختر ملفاً ثم اضغط «بدء التفريغ».",
+    btnTranslate: "ترجمة",
+    lblAutoTr: "تلقائي",
+    ready: "جاهز. ألصق رابطاً أو اسحب ملفاً للبدء.",
     kDur: "المدة", kLoad: "التحميل", kDecode: "التفريغ", kRtf: "السرعة", kCues: "الأسطر", kWords: "الكلمات",
     vTabTable: "الجدول", vTabText: "النص", vTabSrt: "SRT",
-    searchPh: "ابحث...",
+    searchPh: "ابحث في الأسطر...",
     btnCopy: "نسخ", openSe: "Subtitle Edit", openSrt: "فتح SRT",
     btnLoadSub: "رفع ترجمة",
     btnEmptyLoadSub: "رفع ملف ترجمة (SRT / VTT)",
     subLoadedToast: (n, name, lang) => `تم رفع ${n} سطراً من ${name} (${lang})`,
     subLoadedStatus: (name, lang, n) => `تم تحميل ${name} • ${lang} • ${n} سطراً`,
-    emptyTitle: "لا توجد نتائج بعد",
-    emptyHint: "ستظهر الأسطر لحظياً وتتزامن مباشرة مع الفيديو حتى في وضع ملء الشاشة.",
-    thTime: "التوقيت", thText: "الأصلي (اضغط للتعديل)", thTr: "الترجمة (اضغط للتعديل)",
+    emptyTitle: "كل شيء جاهز للبدء",
+    emptyHint: "ألصق رابط يوتيوب أو اسحب ملف فيديو لتظهر الترجمة متزامنة مباشرة مع المشغّل.",
+    thTime: "التوقيت", thText: "الأصلي", thTr: "الترجمة",
     needUrl: "يرجى إدخال رابط الفيديو أولاً.",
     needFile: "يرجى اختيار ملف فيديو أو صوت أولاً.",
     copied: "تم النسخ إلى الحافظة.",
@@ -799,13 +1102,13 @@ const I18N = {
     allThreads: (n) => `${n} (الكل)`,
     missingFfmpeg: "أداة ffmpeg مطلوبة لقراءة الملفات. التثبيت: ",
     missingYtdlp: "أداة yt-dlp اختيارية (لتحميل الروابط). التثبيت: ",
-    detected: (l, p) => `مكتشفة: ${l} (${p}%)`,
+    detected: (l, p) => `${l} (${p}%)`,
     starting: "جاري البدء...",
     doneStatus: (l, s, r) => `اكتمل (${l}) في ${s}ث • ${r}×`,
     playerShow: "إظهار الفيديو", playerHide: "إخفاء الفيديو",
     varOrig: "الأصلي", varTr: "المترجم", varBi: "مزدوج",
     subBoth: "مزدوج", subTr: "المترجم", subOrig: "الأصلي", subOff: "إخفاء",
-    updates: "↻ تحديث",
+    updates: "تحديث",
     checkingUpdates: "جارٍ التحقق من التحديثات...",
     updateAvailable: (tag) => `تحديث جديد متوفر: ${tag}`,
     updateNow: "تحديث الآن",
@@ -836,11 +1139,10 @@ let isFs = false;
 let subFontPx = 20;
 let activeCueId = -1;
 let hideControlsTimer = null;
-let aiPanelOpen = false;
 let availableUpdateInfo = null;
 let updatingApp = false;
 let checkingUpdate = false;
-let appVersion = "0.3.2";
+let appVersion = "0.4.0";
 
 const AI_PRESETS = {
   gemini:   { url: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash", local: false },
@@ -870,6 +1172,22 @@ function toast(msg) {
   window.__toastTimer = setTimeout(() => el.classList.remove("show"), 2800);
 }
 
+function openSettingsDrawer(section) {
+  document.getElementById("settingsBackdrop").classList.remove("hidden");
+  document.getElementById("settingsDrawer").classList.remove("hidden");
+  if (section === "ai") {
+    const aiPanel = document.getElementById("aiSettingsPanel");
+    aiPanel.scrollIntoView({ behavior: "smooth", block: "center" });
+    aiPanel.style.borderColor = "rgba(168,85,247,0.7)";
+    setTimeout(() => { aiPanel.style.borderColor = ""; }, 1600);
+  }
+}
+
+function closeSettingsDrawer() {
+  document.getElementById("settingsBackdrop").classList.add("hidden");
+  document.getElementById("settingsDrawer").classList.add("hidden");
+}
+
 function setUiLang(lang, skipSave) {
   uiLang = lang === "ar" ? "ar" : "en";
   const d = t();
@@ -879,11 +1197,19 @@ function setUiLang(lang, skipSave) {
   document.getElementById("uiAr").classList.toggle("active", uiLang === "ar");
 
   const map = {
-    subTitle: d.subTitle, tabUrl: d.tabUrl, tabFile: d.tabFile, lblDownloadVideo: d.downloadVideo,
-    btnPaste: d.paste, btnClear: d.clear, dropLabel: d.dropLabel,
-    lblLang: d.lblLang, lblBeam: d.lblBeam, lblThreads: d.lblThreads, lblHotwords: d.lblHotwords,
-    btnStart: d.btnStart, btnCancel: d.btnCancel, lblMerge: d.lblMerge,
-    lblTranslate: d.lblTranslate, btnTranslate: d.btnTranslate, lblAutoTr: d.lblAutoTr, btnAiSettings: d.btnAiSettings,
+    subTitle: d.subTitle,
+    badgeModelsText: cachedMb > 0 ? `${d.models} (${cachedMb} MB)` : d.models,
+    btnOpenSettingsText: d.settings,
+    settingsTitle: d.settings,
+    btnCloseSettings: d.done,
+    secAsr: d.secAsr, secAi: d.secAi, secEnv: d.secEnv,
+    tabUrlText: d.tabUrl, tabFileText: d.tabFile,
+    lblDownloadVideo: d.downloadVideo,
+    btnPasteText: d.paste, btnClearText: d.clear, dropLabel: d.dropLabel,
+    lblBeam: d.lblBeam, lblThreads: d.lblThreads, lblHotwords: d.lblHotwords,
+    btnStartText: d.btnStart, btnCancel: d.btnCancel, lblMerge: d.lblMerge,
+    lblTranslate: d.lblTranslate, btnTranslate: d.btnTranslate, lblAutoTr: d.lblAutoTr,
+    btnAiSettingsText: d.btnAiSettings,
     lblAiProvider: d.lblAiProvider, lblAiModel: d.lblAiModel, lblAiKey: d.lblAiKey,
     lblAiBaseUrl: d.lblAiBaseUrl, lblAiContext: d.lblAiContext,
     kDur: d.kDur, kLoad: d.kLoad, kDecode: d.kDecode, kRtf: d.kRtf, kCues: d.kCues, kWords: d.kWords,
@@ -900,9 +1226,7 @@ function setUiLang(lang, skipSave) {
   document.getElementById("searchInput").placeholder = d.searchPh;
   document.getElementById("btnOpenSe").textContent = hasSubtitleEdit ? d.openSe : d.openSrt;
   document.getElementById("btnTogglePlayer").textContent = playerVisible ? d.playerHide : d.playerShow;
-  document.getElementById("badgeModels").textContent = cachedMb > 0 ? `${d.models} (${cachedMb} MB)` : d.models;
-  const updBadge = document.getElementById("badgeUpdate");
-  if (updBadge) updBadge.textContent = availableUpdateInfo ? `↑ ${availableUpdateInfo.tag_name}` : d.updates;
+  document.getElementById("badgeUpdateText").textContent = availableUpdateInfo ? availableUpdateInfo.tag_name : d.updates;
   refreshUpdateBannerText();
 
   const evSel = document.getElementById("exportVariant");
@@ -966,10 +1290,7 @@ function checkForUpdates(manual) {
 
 function startAppUpdate() {
   if (!availableUpdateInfo || updatingApp) return;
-  if (!availableUpdateInfo.can_auto_install) {
-    openUpdateReleasePage();
-    return;
-  }
+  if (!availableUpdateInfo.can_auto_install) { openUpdateReleasePage(); return; }
   updatingApp = true;
   document.getElementById("btnUpdateNow").classList.add("hidden");
   document.getElementById("btnUpdateLater").classList.add("hidden");
@@ -989,10 +1310,7 @@ function cancelAppUpdate() {
   send({ cmd: "cancel_update" });
 }
 
-function dismissUpdateBanner() {
-  document.getElementById("updateBanner").classList.add("hidden");
-}
-
+function dismissUpdateBanner() { document.getElementById("updateBanner").classList.add("hidden"); }
 function openUpdateReleasePage() {
   if (availableUpdateInfo && availableUpdateInfo.release_url) {
     send({ cmd: "open_release_page", url: availableUpdateInfo.release_url });
@@ -1019,22 +1337,12 @@ function syncAiUiVisibility(autoOpen) {
   const eng = document.getElementById("trEngineSelect").value || "google";
   const isAi = eng === "ai";
   document.getElementById("btnAiSettings").classList.toggle("hidden", !isAi);
-  if (!isAi) {
-    aiPanelOpen = false;
-  } else if (autoOpen) {
-    aiPanelOpen = true;
-  }
-  document.getElementById("aiSettingsPanel").classList.toggle("hidden", !isAi || !aiPanelOpen);
+  if (isAi && autoOpen) openSettingsDrawer("ai");
 }
 
 function onTranslateEngineChange() {
   syncAiUiVisibility(true);
   persistConfig();
-}
-
-function toggleAiPanel() {
-  aiPanelOpen = !aiPanelOpen;
-  syncAiUiVisibility(false);
 }
 
 function onAiProviderChange() {
@@ -1086,7 +1394,6 @@ function setInputMode(mode) {
   document.getElementById("tabFile").classList.toggle("active", mode === "file");
   document.getElementById("paneUrl").classList.toggle("hidden", mode !== "url");
   document.getElementById("paneFile").classList.toggle("hidden", mode !== "file");
-  document.getElementById("lblDownloadVideoWrap").classList.toggle("hidden", mode !== "url");
 }
 
 function setView(mode) {
@@ -1157,6 +1464,7 @@ function refreshViews() {
   const has = cues.length > 0;
   const v = document.getElementById("exportVariant").value;
   document.getElementById("emptyState").classList.toggle("hidden", has);
+  document.getElementById("statsStrip").classList.toggle("hidden", !has);
   document.getElementById("tableView").classList.toggle("hidden", !has || viewMode !== "table");
   document.getElementById("textView").classList.toggle("hidden", !has || viewMode !== "text");
   document.getElementById("srtView").classList.toggle("hidden", !has || viewMode !== "srt");
@@ -1185,6 +1493,7 @@ function setExportsEnabled(enabled) {
 function setRunning(state) {
   running = state;
   document.getElementById("btnStart").disabled = state;
+  document.getElementById("btnStart").classList.toggle("hidden", state);
   document.getElementById("btnCancel").classList.toggle("hidden", !state);
 }
 
@@ -1212,10 +1521,7 @@ function appendCues(list, autoScroll = true) {
     tdTs.textContent = fmtShort(c.start);
     tdTs.title = `${fmtTs(c.start)} --> ${fmtTs(c.end)}`;
     tdTs.addEventListener("click", () => {
-      if (hasMedia) {
-        videoEl.currentTime = Math.max(0, c.start);
-        videoEl.play().catch(() => {});
-      }
+      if (hasMedia) { videoEl.currentTime = Math.max(0, c.start); videoEl.play().catch(() => {}); }
     });
 
     const tdTxt = document.createElement("td");
@@ -1332,13 +1638,8 @@ function startTranslation() {
   send({ cmd: "translate", target_lang: target, source_lang, ...getTranslatePayload() });
 }
 
-function exportFile(format) {
-  send({ cmd: "save_file", format, variant: document.getElementById("exportVariant").value });
-}
-
-function openSe() {
-  send({ cmd: "open_subtitle_edit", variant: document.getElementById("exportVariant").value });
-}
+function exportFile(format) { send({ cmd: "save_file", format, variant: document.getElementById("exportVariant").value }); }
+function openSe() { send({ cmd: "open_subtitle_edit", variant: document.getElementById("exportVariant").value }); }
 
 function setStatus(msg, pct, cls) {
   document.getElementById("statusMsg").textContent = msg;
@@ -1368,7 +1669,7 @@ function populateLanguages(list, keepCode) {
     const opt = document.createElement("option");
     opt.value = item.code;
     const label = uiLang === "ar" ? item.label_ar : item.label_en;
-    opt.textContent = `${label}  (${item.cached ? "✓" : "⬇ " + item.approx_mb + "MB"})`;
+    opt.textContent = `${label} (${item.cached ? "✓" : "↓" + item.approx_mb + "MB"})`;
     sel.appendChild(opt);
   }
   sel.value = prev;
@@ -1405,10 +1706,7 @@ function applySubFontSize() {
 
 function updateSubtitleOverlay() {
   const mode = document.getElementById("subModeSelect").value;
-  if (mode === "off" || !cues.length || !hasMedia) {
-    subOverlay.innerHTML = "";
-    return;
-  }
+  if (mode === "off" || !cues.length || !hasMedia) { subOverlay.innerHTML = ""; return; }
   const now = videoEl.currentTime || 0;
   const active = cues.find(c => now >= c.start && now <= c.end + 0.05);
   if (!active) {
@@ -1430,8 +1728,7 @@ function updateSubtitleOverlay() {
   } else {
     const s1 = document.createElement("div"); s1.className = "sub-line"; s1.textContent = trText;
     const s2 = document.createElement("div"); s2.className = "sub-line secondary"; s2.style.fontSize = "0.78em"; s2.textContent = active.text;
-    subOverlay.appendChild(s1);
-    subOverlay.appendChild(s2);
+    subOverlay.appendChild(s1); subOverlay.appendChild(s2);
   }
 
   if (active.id !== activeCueId) {
@@ -1449,7 +1746,7 @@ function setFullscreenState(enable) {
   isFs = !!enable;
   playerStage.classList.toggle("is-fs", isFs);
   playerStage.classList.remove("hide-ui");
-  document.getElementById("btnFullscreen").textContent = isFs ? "✕" : "⛶";
+  document.getElementById("icoFs").innerHTML = isFs ? SVG_FS_EXIT : SVG_FS_ENTER;
   applySubFontSize();
   send({ cmd: "set_fullscreen", enabled: isFs });
   if (isFs) bumpControlsActivity();
@@ -1464,17 +1761,11 @@ function bumpControlsActivity() {
   }, 2400);
 }
 
-btnPlay.addEventListener("click", () => {
-  if (videoEl.paused) videoEl.play().catch(() => {});
-  else videoEl.pause();
-});
-videoEl.addEventListener("click", () => {
-  if (videoEl.paused) videoEl.play().catch(() => {});
-  else videoEl.pause();
-});
+btnPlay.addEventListener("click", () => { if (videoEl.paused) videoEl.play().catch(() => {}); else videoEl.pause(); });
+videoEl.addEventListener("click", () => { if (videoEl.paused) videoEl.play().catch(() => {}); else videoEl.pause(); });
 videoEl.addEventListener("dblclick", () => setFullscreenState(!isFs));
-videoEl.addEventListener("play", () => { btnPlay.textContent = "⏸"; bumpControlsActivity(); });
-videoEl.addEventListener("pause", () => { btnPlay.textContent = "▶"; playerStage.classList.remove("hide-ui"); });
+videoEl.addEventListener("play", () => { document.getElementById("icoPlay").innerHTML = SVG_PAUSE; bumpControlsActivity(); });
+videoEl.addEventListener("pause", () => { document.getElementById("icoPlay").innerHTML = SVG_PLAY; playerStage.classList.remove("hide-ui"); });
 videoEl.addEventListener("timeupdate", () => {
   if (videoEl.duration > 0) {
     seekBar.value = String(Math.round((videoEl.currentTime / videoEl.duration) * 1000));
@@ -1487,23 +1778,18 @@ videoEl.addEventListener("loadedmetadata", () => {
   applySubFontSize();
 });
 seekBar.addEventListener("input", () => {
-  if (videoEl.duration > 0) {
-    videoEl.currentTime = (parseFloat(seekBar.value) / 1000) * videoEl.duration;
-    updateSubtitleOverlay();
-  }
+  if (videoEl.duration > 0) { videoEl.currentTime = (parseFloat(seekBar.value) / 1000) * videoEl.duration; updateSubtitleOverlay(); }
 });
 document.getElementById("btnMute").addEventListener("click", () => {
   videoEl.muted = !videoEl.muted;
-  document.getElementById("btnMute").textContent = videoEl.muted ? "🔇" : "🔊";
+  document.getElementById("icoMute").innerHTML = videoEl.muted ? SVG_VOL_OFF : SVG_VOL_ON;
 });
 document.getElementById("volSlider").addEventListener("input", (e) => {
   videoEl.volume = parseFloat(e.target.value);
   videoEl.muted = videoEl.volume === 0;
-  document.getElementById("btnMute").textContent = videoEl.muted ? "🔇" : "🔊";
+  document.getElementById("icoMute").innerHTML = videoEl.muted ? SVG_VOL_OFF : SVG_VOL_ON;
 });
-document.getElementById("speedSelect").addEventListener("change", (e) => {
-  videoEl.playbackRate = parseFloat(e.target.value) || 1;
-});
+document.getElementById("speedSelect").addEventListener("change", (e) => { videoEl.playbackRate = parseFloat(e.target.value) || 1; });
 document.getElementById("subModeSelect").addEventListener("change", updateSubtitleOverlay);
 document.getElementById("btnFontDown").addEventListener("click", () => { subFontPx = Math.max(12, subFontPx - 2); applySubFontSize(); });
 document.getElementById("btnFontUp").addEventListener("click", () => { subFontPx = Math.min(40, subFontPx + 2); applySubFontSize(); });
@@ -1511,9 +1797,12 @@ document.getElementById("btnFullscreen").addEventListener("click", () => setFull
 playerStage.addEventListener("mousemove", bumpControlsActivity);
 
 window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (!document.getElementById("settingsDrawer").classList.contains("hidden")) { closeSettingsDrawer(); return; }
+    if (isFs) { e.preventDefault(); setFullscreenState(false); return; }
+  }
   const tag = (document.activeElement?.tagName || "").toLowerCase();
   const editable = tag === "input" || tag === "textarea" || tag === "select" || document.activeElement?.isContentEditable;
-  if (e.key === "Escape" && isFs) { e.preventDefault(); setFullscreenState(false); return; }
   if (editable || !hasMedia) return;
   if (e.key === " " || e.code === "Space") {
     e.preventDefault();
@@ -1527,7 +1816,6 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-// Smooth 60fps overlay tick during playback
 function tickOverlay() {
   if (!videoEl.paused && hasMedia) updateSubtitleOverlay();
   requestAnimationFrame(tickOverlay);
@@ -1627,14 +1915,8 @@ window.__onRustEvent = function(ev) {
       if (ev.active) setInputMode("file");
       break;
     }
-    case "progress": {
-      setStatus(ev.message, ev.percent, "");
-      break;
-    }
-    case "lang_detected": {
-      document.getElementById("langHint").textContent = t().detected(ev.lang, Math.round(ev.prob * 100));
-      break;
-    }
+    case "progress": { setStatus(ev.message, ev.percent, ""); break; }
+    case "lang_detected": { document.getElementById("langHint").textContent = t().detected(ev.lang, Math.round(ev.prob * 100)); break; }
     case "cues": {
       appendCues(ev.new_cues, true);
       document.getElementById("stCues").textContent = String(ev.cues_count);
@@ -1650,7 +1932,7 @@ window.__onRustEvent = function(ev) {
       if (ev.cues) renderAllCues(ev.cues);
       if (typeof ev.cached_bytes === "number") {
         cachedMb = Math.round(ev.cached_bytes / (1024 * 1024));
-        document.getElementById("badgeModels").textContent = cachedMb > 0 ? `${t().models} (${cachedMb} MB)` : t().models;
+        document.getElementById("badgeModelsText").textContent = cachedMb > 0 ? `${t().models} (${cachedMb} MB)` : t().models;
       }
       document.getElementById("stDur").textContent = fmtDur(s.audio_duration_s);
       document.getElementById("stLoad").textContent = `${s.load_time_s.toFixed(2)}s`;
@@ -1666,8 +1948,7 @@ window.__onRustEvent = function(ev) {
     }
     case "translate_progress": {
       const st = document.getElementById("trStatus");
-      st.className = "tr-status";
-      st.textContent = ev.message;
+      st.className = "tr-status"; st.textContent = ev.message;
       document.getElementById("progressFill").style.width = `${Math.round(ev.percent)}%`;
       document.getElementById("statusPct").textContent = `${Math.round(ev.percent)}%`;
       applyTranslationUpdates(ev.updates);
@@ -1676,42 +1957,30 @@ window.__onRustEvent = function(ev) {
     case "translate_done": {
       document.getElementById("btnTranslate").disabled = false;
       document.getElementById("btnCancel").classList.add("hidden");
-      const route = ev.route || "done";
       const st = document.getElementById("trStatus");
-      st.className = "tr-status ok";
-      st.textContent = t().trDoneToast(ev.count, route);
+      st.className = "tr-status ok"; st.textContent = t().trDoneToast(ev.count, ev.route || "done");
       document.getElementById("exportVariant").value = "translated";
-      refreshViews();
-      updateSubtitleOverlay();
-      toast(t().trDoneToast(ev.count, route));
+      refreshViews(); updateSubtitleOverlay();
+      toast(t().trDoneToast(ev.count, ev.route || "done"));
       break;
     }
     case "translate_error": {
       document.getElementById("btnTranslate").disabled = cues.length === 0;
       document.getElementById("btnCancel").classList.add("hidden");
       const st = document.getElementById("trStatus");
-      st.className = "tr-status err";
-      st.textContent = ev.message;
+      st.className = "tr-status err"; st.textContent = ev.message;
       toast(ev.message);
       break;
     }
-    case "error": {
-      setRunning(false);
-      setStatus(ev.message, undefined, "err");
-      toast(ev.message);
-      break;
-    }
-    case "toast": {
-      toast(ev.message);
-      break;
-    }
+    case "error": { setRunning(false); setStatus(ev.message, undefined, "err"); toast(ev.message); break; }
+    case "toast": { toast(ev.message); break; }
     case "update_available": {
       checkingUpdate = false;
       availableUpdateInfo = ev.info;
       refreshUpdateBannerText();
       const b = document.getElementById("badgeUpdate");
       b.classList.add("ok");
-      b.textContent = `↑ ${ev.info.tag_name}`;
+      document.getElementById("badgeUpdateText").textContent = ev.info.tag_name;
       document.getElementById("updateBanner").classList.remove("hidden");
       toast(t().updateAvailable(ev.info.tag_name));
       break;
