@@ -84,6 +84,25 @@
     background: rgba(0,0,0,0.3); padding: 1px 6px; border-radius: 4px;
     font-family: Consolas, monospace; font-size: 11.5px; direction: ltr; display: inline-block;
   }
+  .update-banner {
+    background: linear-gradient(135deg, rgba(16,185,129,0.14), rgba(56,189,248,0.12));
+    border: 1px solid rgba(56,189,248,0.45);
+    border-radius: 10px; padding: 9px 13px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .update-meta { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 3px; }
+  .update-title { font-size: 12.5px; font-weight: 700; color: #f1f5f9; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .update-size { font-size: 11px; color: var(--accent); font-weight: 600; direction: ltr; }
+  .update-notes { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 720px; }
+  .update-progress { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+  .update-progress .progress-bar { flex: 1; min-width: 160px; max-width: 320px; }
+  .update-progress span { font-size: 11px; color: var(--accent); font-variant-numeric: tabular-nums; direction: ltr; }
+  .update-actions { display: flex; align-items: center; gap: 6px; }
+  .btn-update {
+    background: linear-gradient(135deg, #22c55e, #38bdf8);
+    border: none; color: #0b1120; font-weight: 700; padding: 6px 14px;
+  }
+  .btn-update:hover:not(:disabled) { filter: brightness(1.08); background: linear-gradient(135deg, #22c55e, #38bdf8); }
 
   .card {
     background: var(--card); border: 1px solid var(--border);
@@ -398,7 +417,7 @@
         <svg viewBox="0 0 24 24"><rect x="3" y="9" width="2.4" height="6" rx="1.2"/><rect x="7.5" y="6" width="2.4" height="12" rx="1.2"/><rect x="12" y="3" width="2.4" height="18" rx="1.2"/><rect x="16.5" y="7" width="2.4" height="10" rx="1.2"/><rect x="20.5" y="9.5" width="2" height="5" rx="1"/></svg>
       </div>
       <div>
-        <h1>TinyASR Studio <span style="font-size:11px;font-weight:500;color:var(--accent)">v0.3.1</span></h1>
+        <h1>TinyASR Studio <span id="appVersion" style="font-size:11px;font-weight:500;color:var(--accent)">v0.3.2</span></h1>
         <p id="subTitle">Offline speech-to-text + translation • Video Player • CPU-only</p>
       </div>
     </div>
@@ -407,12 +426,33 @@
       <span id="badgeYtdlp" class="badge">yt-dlp</span>
       <span id="badgeSe" class="badge hidden">Subtitle Edit</span>
       <span id="badgeModels" class="badge btn" onclick="send({cmd:'open_models_dir'})">Models</span>
+      <span id="badgeUpdate" class="badge btn" onclick="checkForUpdates(true)">↻ Updates</span>
       <div class="lang-toggle">
         <button id="uiEn" class="active" onclick="setUiLang('en')">EN</button>
         <button id="uiAr" onclick="setUiLang('ar')">عربي</button>
       </div>
     </div>
   </header>
+
+  <div id="updateBanner" class="update-banner hidden">
+    <div class="update-meta">
+      <div class="update-title">
+        <span id="updateTitleText">New update available</span>
+        <span id="updateSizeText" class="update-size"></span>
+      </div>
+      <div id="updateNotesText" class="update-notes hidden"></div>
+      <div id="updateProgressWrap" class="update-progress hidden">
+        <div class="progress-bar"><div class="progress-fill" id="updateProgressFill"></div></div>
+        <span id="updateProgressText">0%</span>
+      </div>
+    </div>
+    <div class="update-actions">
+      <button id="btnUpdateNow" class="btn btn-update" onclick="startAppUpdate()">Update Now</button>
+      <button id="btnUpdateCancel" class="btn btn-danger hidden" onclick="cancelAppUpdate()">Cancel</button>
+      <button id="btnUpdateGithub" class="btn" onclick="openUpdateReleasePage()">GitHub</button>
+      <button id="btnUpdateLater" class="btn" onclick="dismissUpdateBanner()">Later</button>
+    </div>
+  </div>
 
   <div id="missingBanner" class="banner hidden"></div>
 
@@ -693,6 +733,15 @@ const I18N = {
     playerShow: "Show Video", playerHide: "Hide Video",
     varOrig: "Original", varTr: "Translated", varBi: "Bilingual",
     subBoth: "Both", subTr: "Translated", subOrig: "Original", subOff: "Off",
+    updates: "↻ Updates",
+    checkingUpdates: "Checking for updates...",
+    updateAvailable: (tag) => `New update available: ${tag}`,
+    updateNow: "Update Now",
+    updateLater: "Later",
+    updateOpenPage: "Download",
+    updatingApp: "Downloading update...",
+    upToDate: (v) => `You have the latest version (v${v})`,
+    updateErr: (m) => `Update error: ${m}`,
   },
   ar: {
     dir: "rtl",
@@ -756,6 +805,15 @@ const I18N = {
     playerShow: "إظهار الفيديو", playerHide: "إخفاء الفيديو",
     varOrig: "الأصلي", varTr: "المترجم", varBi: "مزدوج",
     subBoth: "مزدوج", subTr: "المترجم", subOrig: "الأصلي", subOff: "إخفاء",
+    updates: "↻ تحديث",
+    checkingUpdates: "جارٍ التحقق من التحديثات...",
+    updateAvailable: (tag) => `تحديث جديد متوفر: ${tag}`,
+    updateNow: "تحديث الآن",
+    updateLater: "لاحقاً",
+    updateOpenPage: "تحميل",
+    updatingApp: "جارٍ تحميل التحديث...",
+    upToDate: (v) => `لديك أحدث إصدار (v${v})`,
+    updateErr: (m) => `خطأ في التحديث: ${m}`,
   }
 };
 
@@ -779,6 +837,10 @@ let subFontPx = 20;
 let activeCueId = -1;
 let hideControlsTimer = null;
 let aiPanelOpen = false;
+let availableUpdateInfo = null;
+let updatingApp = false;
+let checkingUpdate = false;
+let appVersion = "0.3.2";
 
 const AI_PRESETS = {
   gemini:   { url: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash", local: false },
@@ -839,6 +901,9 @@ function setUiLang(lang, skipSave) {
   document.getElementById("btnOpenSe").textContent = hasSubtitleEdit ? d.openSe : d.openSrt;
   document.getElementById("btnTogglePlayer").textContent = playerVisible ? d.playerHide : d.playerShow;
   document.getElementById("badgeModels").textContent = cachedMb > 0 ? `${d.models} (${cachedMb} MB)` : d.models;
+  const updBadge = document.getElementById("badgeUpdate");
+  if (updBadge) updBadge.textContent = availableUpdateInfo ? `↑ ${availableUpdateInfo.tag_name}` : d.updates;
+  refreshUpdateBannerText();
 
   const evSel = document.getElementById("exportVariant");
   evSel.options[0].textContent = d.varOrig;
@@ -871,6 +936,67 @@ function setUiLang(lang, skipSave) {
   if (!running && cues.length === 0) document.getElementById("statusMsg").textContent = d.ready;
   updateMissingBanner();
   if (!skipSave) persistConfig();
+}
+
+function refreshUpdateBannerText() {
+  if (!availableUpdateInfo) return;
+  const d = t();
+  document.getElementById("updateTitleText").textContent = d.updateAvailable(availableUpdateInfo.tag_name);
+  const mb = availableUpdateInfo.size_bytes > 0 ? `${(availableUpdateInfo.size_bytes / (1024 * 1024)).toFixed(1)} MB` : "";
+  document.getElementById("updateSizeText").textContent = mb;
+  const notesEl = document.getElementById("updateNotesText");
+  const cleanNotes = (availableUpdateInfo.release_notes || "").replace(/[#*`>]/g, "").replace(/\s+/g, " ").trim();
+  if (cleanNotes) {
+    notesEl.textContent = cleanNotes.slice(0, 180);
+    notesEl.classList.remove("hidden");
+  } else {
+    notesEl.classList.add("hidden");
+  }
+  document.getElementById("btnUpdateNow").textContent = availableUpdateInfo.can_auto_install ? d.updateNow : d.updateOpenPage;
+  document.getElementById("btnUpdateCancel").textContent = d.btnCancel;
+  document.getElementById("btnUpdateLater").textContent = d.updateLater;
+}
+
+function checkForUpdates(manual) {
+  if (checkingUpdate || updatingApp) return;
+  checkingUpdate = true;
+  if (manual) toast(t().checkingUpdates);
+  send({ cmd: "check_update", manual: !!manual });
+}
+
+function startAppUpdate() {
+  if (!availableUpdateInfo || updatingApp) return;
+  if (!availableUpdateInfo.can_auto_install) {
+    openUpdateReleasePage();
+    return;
+  }
+  updatingApp = true;
+  document.getElementById("btnUpdateNow").classList.add("hidden");
+  document.getElementById("btnUpdateLater").classList.add("hidden");
+  document.getElementById("btnUpdateCancel").classList.remove("hidden");
+  document.getElementById("updateProgressWrap").classList.remove("hidden");
+  document.getElementById("updateProgressFill").style.width = "0%";
+  document.getElementById("updateProgressText").textContent = t().updatingApp;
+  send({ cmd: "start_update" });
+}
+
+function cancelAppUpdate() {
+  updatingApp = false;
+  document.getElementById("btnUpdateNow").classList.remove("hidden");
+  document.getElementById("btnUpdateLater").classList.remove("hidden");
+  document.getElementById("btnUpdateCancel").classList.add("hidden");
+  document.getElementById("updateProgressWrap").classList.add("hidden");
+  send({ cmd: "cancel_update" });
+}
+
+function dismissUpdateBanner() {
+  document.getElementById("updateBanner").classList.add("hidden");
+}
+
+function openUpdateReleasePage() {
+  if (availableUpdateInfo && availableUpdateInfo.release_url) {
+    send({ cmd: "open_release_page", url: availableUpdateInfo.release_url });
+  }
 }
 
 function updateMissingBanner() {
@@ -1411,6 +1537,10 @@ requestAnimationFrame(tickOverlay);
 window.__onRustEvent = function(ev) {
   switch (ev.type) {
     case "init": {
+      if (ev.app_version) {
+        appVersion = ev.app_version;
+        document.getElementById("appVersion").textContent = `v${ev.app_version}`;
+      }
       hasFfmpeg = ev.has_ffmpeg;
       hasYtdlp = ev.has_ytdlp;
       hasSubtitleEdit = ev.has_subtitle_edit;
@@ -1573,6 +1703,40 @@ window.__onRustEvent = function(ev) {
     }
     case "toast": {
       toast(ev.message);
+      break;
+    }
+    case "update_available": {
+      checkingUpdate = false;
+      availableUpdateInfo = ev.info;
+      refreshUpdateBannerText();
+      const b = document.getElementById("badgeUpdate");
+      b.classList.add("ok");
+      b.textContent = `↑ ${ev.info.tag_name}`;
+      document.getElementById("updateBanner").classList.remove("hidden");
+      toast(t().updateAvailable(ev.info.tag_name));
+      break;
+    }
+    case "update_up_to_date": {
+      checkingUpdate = false;
+      if (ev.manual) toast(t().upToDate(ev.version || appVersion));
+      break;
+    }
+    case "update_progress": {
+      const pct = Math.round(ev.percent || 0);
+      document.getElementById("updateProgressFill").style.width = `${pct}%`;
+      const dlMb = ((ev.downloaded_bytes || 0) / (1024 * 1024)).toFixed(1);
+      const totMb = ev.total_bytes > 0 ? ((ev.total_bytes || 0) / (1024 * 1024)).toFixed(1) : "?";
+      document.getElementById("updateProgressText").textContent = `${dlMb} / ${totMb} MB (${pct}%)`;
+      break;
+    }
+    case "update_error": {
+      checkingUpdate = false;
+      updatingApp = false;
+      document.getElementById("btnUpdateNow").classList.remove("hidden");
+      document.getElementById("btnUpdateLater").classList.remove("hidden");
+      document.getElementById("btnUpdateCancel").classList.add("hidden");
+      document.getElementById("updateProgressWrap").classList.add("hidden");
+      if (ev.manual) toast(t().updateErr(ev.message));
       break;
     }
   }

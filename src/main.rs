@@ -6,6 +6,7 @@ mod models;
 mod server;
 mod transcribe;
 mod translate;
+mod updater;
 
 use config::{
     load_config, models_dir, save_config, startup_log_path, translate_models_dir, webview_data_dir,
@@ -31,6 +32,7 @@ use transcribe::{
     TranscribeStats, WorkerEvent,
 };
 use translate::{translate_catalog, translate_cues, TranslateLangItem, TranslateOptions};
+use updater::{UpdateInfo, CURRENT_VERSION};
 use wry::{DragDropEvent, WebContext, WebViewBuilder};
 
 const ICON_RGBA: &[u8] = include_bytes!("../assets/icon_64.rgba");
@@ -134,6 +136,17 @@ enum IpcCmd {
     OpenSubtitleEdit { variant: Option<String> },
     #[serde(rename = "open_models_dir")]
     OpenModelsDir,
+    #[serde(rename = "check_update")]
+    CheckUpdate {
+        #[serde(default)]
+        manual: bool,
+    },
+    #[serde(rename = "start_update")]
+    StartUpdate,
+    #[serde(rename = "cancel_update")]
+    CancelUpdate,
+    #[serde(rename = "open_release_page")]
+    OpenReleasePage { url: String },
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -141,6 +154,7 @@ enum IpcCmd {
 enum AppEvent {
     #[serde(rename = "init")]
     Init {
+        app_version: String,
         languages: Vec<LangStatus>,
         translate_languages: Vec<TranslateLangItem>,
         cached_bytes: u64,
@@ -210,6 +224,20 @@ enum AppEvent {
     Error { message: String },
     #[serde(rename = "toast")]
     Toast { message: String },
+    #[serde(rename = "update_available")]
+    UpdateAvailable { info: UpdateInfo },
+    #[serde(rename = "update_up_to_date")]
+    UpdateUpToDate { version: String, manual: bool },
+    #[serde(rename = "update_progress")]
+    UpdateProgress {
+        percent: f32,
+        downloaded_bytes: u64,
+        total_bytes: u64,
+    },
+    #[serde(rename = "update_error")]
+    UpdateError { message: String, manual: bool },
+    #[serde(rename = "exit_for_update")]
+    ExitForUpdate,
 }
 
 fn eval_event(webview: &wry::WebView, ev: &AppEvent) {
@@ -570,9 +598,55 @@ fn main() {
                 }
                 return;
             }
+            "--check-update" => {
+                let mut assume_ver = CURRENT_VERSION.to_string();
+                let mut stats_out: Option<PathBuf> = None;
+                let mut j = 2;
+                while j < args.len() {
+                    match args[j].as_str() {
+                        "--assume-version" => {
+                            j += 1;
+                            if let Some(v) = args.get(j) {
+                                assume_ver = v.clone();
+                            }
+                        }
+                        "--stats-out" => {
+                            j += 1;
+                            if let Some(v) = args.get(j) {
+                                stats_out = Some(PathBuf::from(v));
+                            }
+                        }
+                        _ => {}
+                    }
+                    j += 1;
+                }
+                match updater::check_for_update_report(&assume_ver) {
+                    Ok(report) => {
+                        let json =
+                            serde_json::to_string_pretty(&report).unwrap_or_default();
+                        println!("{json}");
+                        if let Some(sp) = stats_out {
+                            let _ = fs::write(sp, &json);
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("Update check error: {e}");
+                        if let Some(sp) = stats_out {
+                            let _ = fs::write(
+                                sp,
+                                serde_json::json!({ "error": e }).to_string(),
+                            );
+                        }
+                        std::process::exit(1);
+                    }
+                }
+                return;
+            }
             _ => {}
         }
     }
+
+    thread::spawn(|| updater::cleanup_old_updates());
 
     let media_server = Arc::new(MediaServer::start().expect("Failed to start local media server"));
     let event_loop = EventLoopBuilder::<AppEvent>::with_user_event().build();
@@ -588,10 +662,14 @@ fn main() {
         .expect("Failed to create window");
 
     let cancel_flag = Arc::new(AtomicBool::new(false));
+    let update_cancel = Arc::new(AtomicBool::new(false));
+    let available_update: Arc<Mutex<Option<UpdateInfo>>> = Arc::new(Mutex::new(None));
     let last_output: Arc<Mutex<Option<TranscribeOutput>>> = Arc::new(Mutex::new(None));
 
     let proxy_ipc = proxy.clone();
     let cancel_ipc = cancel_flag.clone();
+    let upd_cancel_ipc = update_cancel.clone();
+    let upd_info_ipc = available_update.clone();
     let output_ipc = last_output.clone();
     let server_ipc = media_server.clone();
     let proxy_dd = proxy.clone();
@@ -613,6 +691,7 @@ fn main() {
                         .map(|n| n.get())
                         .unwrap_or(4);
                     let _ = proxy_ipc.send_event(AppEvent::Init {
+                        app_version: CURRENT_VERSION.to_string(),
                         languages: language_catalog_status(&mdir),
                         translate_languages: translate_catalog(),
                         cached_bytes: total_cached_bytes(&mdir),
@@ -621,6 +700,27 @@ fn main() {
                         has_ytdlp: find_executable("yt-dlp").is_some(),
                         has_subtitle_edit: find_executable("SubtitleEdit").is_some(),
                         config: load_config(),
+                    });
+                    // Silent background update check shortly after window initializes
+                    let p_upd = proxy_ipc.clone();
+                    let info_arc = upd_info_ipc.clone();
+                    thread::spawn(move || {
+                        thread::sleep(std::time::Duration::from_millis(1500));
+                        match updater::check_for_update() {
+                            Ok(Some(info)) => {
+                                if let Ok(mut g) = info_arc.lock() {
+                                    *g = Some(info.clone());
+                                }
+                                let _ = p_upd.send_event(AppEvent::UpdateAvailable { info });
+                            }
+                            Ok(None) => {
+                                let _ = p_upd.send_event(AppEvent::UpdateUpToDate {
+                                    version: CURRENT_VERSION.to_string(),
+                                    manual: false,
+                                });
+                            }
+                            Err(_) => {}
+                        }
                     });
                 }
                 IpcCmd::SaveConfig {
@@ -1024,6 +1124,92 @@ fn main() {
                 IpcCmd::OpenModelsDir => {
                     open_in_file_manager(&models_dir());
                 }
+                IpcCmd::CheckUpdate { manual } => {
+                    let p_upd = proxy_ipc.clone();
+                    let info_arc = upd_info_ipc.clone();
+                    thread::spawn(move || match updater::check_for_update() {
+                        Ok(Some(info)) => {
+                            if let Ok(mut g) = info_arc.lock() {
+                                *g = Some(info.clone());
+                            }
+                            let _ = p_upd.send_event(AppEvent::UpdateAvailable { info });
+                        }
+                        Ok(None) => {
+                            let _ = p_upd.send_event(AppEvent::UpdateUpToDate {
+                                version: CURRENT_VERSION.to_string(),
+                                manual,
+                            });
+                        }
+                        Err(message) => {
+                            let _ = p_upd.send_event(AppEvent::UpdateError { message, manual });
+                        }
+                    });
+                }
+                IpcCmd::CancelUpdate => {
+                    upd_cancel_ipc.store(true, Ordering::SeqCst);
+                }
+                IpcCmd::OpenReleasePage { url } => {
+                    if url.starts_with("https://github.com/b1mabrouk/tinyasr-studio") {
+                        #[cfg(target_os = "windows")]
+                        {
+                            let _ = Command::new("cmd")
+                                .args(["/C", "start", "", &url])
+                                .spawn();
+                        }
+                        #[cfg(not(target_os = "windows"))]
+                        {
+                            let _ = open_with_default_app(std::path::Path::new(&url));
+                        }
+                    }
+                }
+                IpcCmd::StartUpdate => {
+                    let info_opt = upd_info_ipc.lock().ok().and_then(|g| g.clone());
+                    let Some(info) = info_opt else {
+                        let _ = proxy_ipc.send_event(AppEvent::UpdateError {
+                            message: "No update available.".to_string(),
+                            manual: true,
+                        });
+                        return;
+                    };
+                    if !info.can_auto_install {
+                        #[cfg(not(target_os = "windows"))]
+                        {
+                            let _ = open_with_default_app(std::path::Path::new(&info.release_url));
+                        }
+                        return;
+                    }
+                    upd_cancel_ipc.store(false, Ordering::SeqCst);
+                    let cancel_w = upd_cancel_ipc.clone();
+                    let p_upd = proxy_ipc.clone();
+                    thread::spawn(move || {
+                        let p_prog = p_upd.clone();
+                        match updater::download_installer(&info, &cancel_w, move |pct, dl, tot| {
+                            let _ = p_prog.send_event(AppEvent::UpdateProgress {
+                                percent: pct,
+                                downloaded_bytes: dl,
+                                total_bytes: tot,
+                            });
+                        }) {
+                            Ok(setup_path) => match updater::launch_windows_installer(&setup_path) {
+                                Ok(()) => {
+                                    let _ = p_upd.send_event(AppEvent::ExitForUpdate);
+                                }
+                                Err(message) => {
+                                    let _ = p_upd.send_event(AppEvent::UpdateError {
+                                        message,
+                                        manual: true,
+                                    });
+                                }
+                            },
+                            Err(message) => {
+                                let _ = p_upd.send_event(AppEvent::UpdateError {
+                                    message,
+                                    manual: true,
+                                });
+                            }
+                        }
+                    });
+                }
             }
         })
         .with_drag_drop_handler(move |event| {
@@ -1090,17 +1276,22 @@ fn main() {
         *control_flow = ControlFlow::Wait;
         match event {
             Event::NewEvents(StartCause::Init) => {}
-            Event::UserEvent(app_ev) => {
-                if let AppEvent::Fullscreen { enabled } = app_ev {
+            Event::UserEvent(app_ev) => match app_ev {
+                AppEvent::Fullscreen { enabled } => {
                     window.set_fullscreen(if enabled {
                         Some(Fullscreen::Borderless(None))
                     } else {
                         None
                     });
-                } else {
-                    eval_event(&webview, &app_ev);
                 }
-            }
+                AppEvent::ExitForUpdate => {
+                    cancel_flag.store(true, Ordering::SeqCst);
+                    *control_flow = ControlFlow::Exit;
+                }
+                other => {
+                    eval_event(&webview, &other);
+                }
+            },
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
