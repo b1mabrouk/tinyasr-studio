@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "0.3.1"
+  #define MyAppVersion "0.3.2"
 #endif
 #ifndef MyBinaryPath
   #define MyBinaryPath "..\target\release\tinyasr-studio.exe"
@@ -50,3 +50,10 @@ Name: "{autoprograms}\Uninstall TinyASR Studio"; Filename: "{uninstallexe}"
 
 [Run]
 Filename: "{app}\tinyasr-studio.exe"; Description: "{cm:LaunchProgram,TinyASR Studio}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\tinyasr-studio.exe"; Flags: nowait postinstall runasoriginaluser; Check: IsAutoUpdate
+
+[Code]
+function IsAutoUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:AUTOUPDATE|0}') = '1';
+end;
