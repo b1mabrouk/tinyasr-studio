@@ -4,7 +4,8 @@
 [![Rust](https://img.shields.io/badge/Built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
 [![Engine](https://img.shields.io/badge/ASR-tinyasr-38bdf8.svg)](https://github.com/dkaraush/tinyasr)
 [![Translation](https://img.shields.io/badge/Translate-fxtranslate%20(Firefox)-a78bfa.svg)](https://github.com/gregtatum/translations)
-[![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-22c55e.svg)](#installation)
+[![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-22c55e.svg)](#installation)
+[![Android](https://img.shields.io/badge/Android-TinyASR%20Studio%20Mobile-3ddc84.svg)](https://github.com/b1mabrouk/tinyasr-studio-android)
 
 A fast, lightweight, cross-platform **desktop GUI & CLI** for **offline speech-to-text, multi-engine subtitle translation, and live video playback (including borderless fullscreen)** — **CPU-only, no GPU required**.
 
@@ -98,6 +99,7 @@ Download the latest release from [**Releases**](https://github.com/b1mabrouk/tin
 - **Windows Portable**: `tinyasr-studio-windows-x64.zip`
 - **macOS (Apple Silicon)**: `tinyasr-studio-macos-arm64.tar.gz`
 - **Linux (x64)**: `tinyasr-studio-linux-x64.tar.gz`
+- **Android (Mobile)**: [**TinyASR Studio Mobile**](https://github.com/b1mabrouk/tinyasr-studio-android/releases/latest) — `TinyASR-Studio-Android-arm64-v8a.apk` (phones & tablets) and `TinyASR-Studio-Android-x86_64.apk` (WSA-Next / emulators)
 
 ### Option 2: Build from Source
 Requires Rust 1.85+ (Edition 2024).
@@ -147,6 +149,7 @@ tinyasr-studio --cli "https://www.youtube.com/watch?v=VIDEO_ID" \
 **TinyASR Studio v0.3.1** تطبيق سطح مكتب مفتوح المصدر بلغة **Rust** يجمع في برنامج واحد خفيف (بدون GPU):
 - **تفريغ صوتي أوفلاين فائق السرعة** لأكثر من 70 لغة عبر `tinyasr` (~30 MB لكل نموذج).
 - **رفع واستيراد ملفات الترجمة (`.srt` / `.vtt`)** عبر زر «رفع ترجمة» أو السحب والإفلات (مع الفيديو معاً أو منفرداً)، مع كشف تلقائي للغة وعرضها فوق الفيديو وملء الشاشة وتعديلها وترجمتها وإعادة تصديرها.
+- **نسخة الأندرويد (الهاتف)**: متوفرة الآن عبر [**TinyASR Studio Mobile**](https://github.com/b1mabrouk/tinyasr-studio-android/releases/latest) بصيغة APK (`arm64-v8a` للهواتف و`x86_64` لـ WSA-Next).
 - **3 محركات ترجمة مدمجة**:
   1. **Google Translate مباشر (مجاني وبدون مفتاح API)** مع تجميع الجمل لتحسين الترجمة التركية والعربية.
   2. **ذكاء اصطناعي AI / LLM** يدعم **Gemini / OpenAI / DeepSeek / Groq** وأيضاً **Ollama وLM Studio أوفلاين محلياً** مع سياق متتابع وقاموس أسماء.
