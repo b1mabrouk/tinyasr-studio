@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "0.2.0"
+  #define MyAppVersion "0.3.0"
 #endif
 #ifndef MyBinaryPath
   #define MyBinaryPath "..\target\release\tinyasr-studio.exe"
@@ -49,4 +49,4 @@ Name: "{autodesktop}\TinyASR Studio"; Filename: "{app}\tinyasr-studio.exe"; Task
 Name: "{autoprograms}\Uninstall TinyASR Studio"; Filename: "{uninstallexe}"
 
 [Run]
-Filename: "{app}\tinyasr-studio.exe"; Description: "{cm:LaunchProgram,TinyASR Studio}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\tinyasr-studio.exe"; Description: "{cm:LaunchProgram,TinyASR Studio}"; Flags: nowait postinstall skipifsilent runasoriginaluser
