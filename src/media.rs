@@ -109,6 +109,17 @@ pub fn find_executable(name: &str) -> Option<PathBuf> {
     #[cfg(not(target_os = "windows"))]
     let exe_name = name.to_string();
 
+    // 1. Prefer bundled / installer-downloaded tools inside <exe_dir>\bin\ or <exe_dir>\
+    if let Ok(cur_exe) = std::env::current_exe() {
+        if let Some(exe_dir) = cur_exe.parent() {
+            for cand in [exe_dir.join("bin").join(&exe_name), exe_dir.join(&exe_name)] {
+                if cand.is_file() {
+                    return Some(cand);
+                }
+            }
+        }
+    }
+
     if let Some(paths) = std::env::var_os("PATH") {
         for dir in std::env::split_paths(&paths) {
             let cand = dir.join(&exe_name);
@@ -239,6 +250,7 @@ pub fn download_media_from_url(
     let ytdlp = find_executable("yt-dlp")
         .ok_or_else(|| "yt-dlp not found. Install it to transcribe from URLs.".to_string())?;
     let node_exe = find_executable("node");
+    let deno_exe = find_executable("deno");
     let ffmpeg_exe = find_executable("ffmpeg");
 
     fs::create_dir_all(temp_dir).map_err(|e| format!("Failed to create temp dir: {e}"))?;
@@ -265,6 +277,9 @@ pub fn download_media_from_url(
     if let Some(ref node) = node_exe {
         priority_exes.push(node.as_path());
     }
+    if let Some(ref deno) = deno_exe {
+        priority_exes.push(deno.as_path());
+    }
     if let Some(safe_path) = sanitized_child_path(&priority_exes) {
         cmd.env("PATH", safe_path);
     }
@@ -276,6 +291,8 @@ pub fn download_media_from_url(
     }
     if let Some(ref node) = node_exe {
         cmd.args(["--js-runtimes", &format!("node:{}", node.display())]);
+    } else if let Some(ref deno) = deno_exe {
+        cmd.args(["--js-runtimes", &format!("deno:{}", deno.display())]);
     }
     cmd.arg("--no-playlist");
     if keep_video {
